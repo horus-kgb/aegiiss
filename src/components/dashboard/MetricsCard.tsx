@@ -47,7 +47,7 @@ export function MetricsCard({
 }: MetricsCardProps) {
   return (
     <Card className={cn(
-      "relative overflow-hidden transition-all duration-200 hover:shadow-lg",
+      "relative overflow-hidden transition-all duration-200 hover:shadow-lg hover:scale-[1.02] cursor-pointer group",
       variantStyles[variant],
       className
     )}>
@@ -55,15 +55,17 @@ export function MetricsCard({
         <CardTitle className="text-sm font-medium text-muted-foreground">
           {title}
         </CardTitle>
-        <Icon className={cn("h-4 w-4", iconStyles[variant])} />
+        <div className="transition-transform group-hover:scale-110">
+          <Icon className={cn("h-4 w-4", iconStyles[variant])} />
+        </div>
       </CardHeader>
       <CardContent>
         <div className="flex items-end justify-between">
-          <div className="text-2xl font-bold">{value}</div>
+          <div className="text-2xl font-bold transition-colors group-hover:text-primary">{value}</div>
           {change && (
             <Badge 
               variant="outline" 
-              className={cn("text-xs", trendStyles[change.trend])}
+              className={cn("text-xs transition-all", trendStyles[change.trend])}
             >
               {change.value}
             </Badge>
@@ -72,7 +74,7 @@ export function MetricsCard({
       </CardContent>
       
       {/* Subtle gradient overlay */}
-      <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-primary/5 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-br from-transparent via-transparent to-primary/5 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity" />
     </Card>
   );
 }

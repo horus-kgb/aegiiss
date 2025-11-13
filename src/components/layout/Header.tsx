@@ -38,8 +38,15 @@ export function Header({ onMenuToggle }: HeaderProps) {
     await signOut();
     navigate('/auth');
   };
+  const envLabel = import.meta.env.DEV ? 'Dev' : 'Prod';
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div className="w-full bg-muted/40 border-b border-border/50 text-xs text-muted-foreground">
+        <div className="container px-6 py-1 flex items-center gap-3">
+          <Badge variant="outline" className="h-5 px-2">Env: {envLabel}</Badge>
+          <Badge variant="outline" className="h-5 px-2 capitalize">Role: {profile?.role || 'viewer'}</Badge>
+        </div>
+      </div>
       <div className="container flex h-16 items-center justify-between px-6">
         
         {/* Left Section */}
@@ -47,20 +54,36 @@ export function Header({ onMenuToggle }: HeaderProps) {
           <Button 
             variant="ghost" 
             size="icon-sm" 
-            className="md:hidden"
+            className="lg:hidden"
             onClick={onMenuToggle}
+            aria-label="Toggle sidebar menu"
           >
             <Menu className="h-4 w-4" />
           </Button>
           
           {/* Search */}
           <div className="relative w-80 max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <Input
-              placeholder="Search jobs, findings, artifacts..."
-              className="pl-10 bg-muted/50 border-border/50 focus:border-primary/50"
+              placeholder="Search jobs, findings, artifacts... (⌘K)"
+              className="pl-10 bg-muted/50 border-border/50 focus:border-primary/50 transition-all"
+              aria-label="Global search"
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+                  e.preventDefault();
+                  // Command palette will be triggered here
+                }
+              }}
             />
+            <kbd className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none hidden sm:inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100">
+              <span className="text-xs">⌘</span>K
+            </kbd>
           </div>
+
+          {/* Brand Tagline */}
+          <span className="hidden xl:inline-block text-[10px] tracking-widest text-muted-foreground/80 uppercase">
+            Aegis: All Blades, One Shield
+          </span>
         </div>
 
         {/* Center Section - Quick Stats */}
@@ -96,7 +119,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
           {/* Notifications */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="relative">
+              <Button variant="ghost" size="icon" className="relative" aria-label="Open notifications">
                 <Bell className="h-4 w-4" />
                 <Badge 
                   variant="destructive" 
@@ -147,7 +170,7 @@ export function Header({ onMenuToggle }: HeaderProps) {
           {/* User Menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="relative h-9 w-9 rounded-full">
+              <Button variant="ghost" className="relative h-9 w-9 rounded-full" aria-label="Open user menu">
                 <Avatar className="h-8 w-8">
                   <AvatarImage src={profile?.avatar_url || ""} />
                   <AvatarFallback>
@@ -166,11 +189,11 @@ export function Header({ onMenuToggle }: HeaderProps) {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>
+              <DropdownMenuItem onSelect={(e) => { e.preventDefault(); navigate('/profile'); }}>
                 <User className="mr-2 h-4 w-4" />
                 <span>Profile</span>
               </DropdownMenuItem>
-              <DropdownMenuItem>
+              <DropdownMenuItem onSelect={(e) => { e.preventDefault(); navigate('/settings'); }}>
                 <Settings className="mr-2 h-4 w-4" />
                 <span>Settings</span>
               </DropdownMenuItem>

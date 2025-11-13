@@ -50,8 +50,19 @@ export class ErrorBoundary extends Component<Props, State> {
       this.props.onError(error, errorInfo);
     }
 
-    // In production, you might want to send this to an error reporting service
-    // Example: Sentry.captureException(error, { extra: errorInfo });
+    // Optional: send to Sentry if available without adding hard dependency
+    try {
+      // @ts-expect-error - Sentry may be injected at runtime
+      if (typeof window !== 'undefined' && window.Sentry && window.Sentry.captureException) {
+        // @ts-expect-error - Sentry may be injected at runtime
+        window.Sentry.captureException(error, { extra: errorInfo });
+      }
+    } catch (sentryError) {
+      // Silently fail if Sentry is not available
+      if (process.env.NODE_ENV === 'development') {
+        console.debug('Sentry not available:', sentryError);
+      }
+    }
   }
 
   handleReset = () => {
@@ -139,12 +150,21 @@ export class ErrorBoundary extends Component<Props, State> {
 
 // Hook for functional components to handle errors
 export const useErrorHandler = () => {
-  const handleError = (error: Error, errorInfo?: any) => {
+  const handleError = (error: Error, errorInfo?: unknown) => {
     console.error('Error caught by useErrorHandler:', error, errorInfo);
     
-    // In production, send to error reporting service
-    if (process.env.NODE_ENV === 'production') {
-      // Example: Sentry.captureException(error, { extra: errorInfo });
+    // Optional Sentry bridge
+    try {
+      // @ts-expect-error - Sentry may be injected at runtime
+      if (typeof window !== 'undefined' && window.Sentry && window.Sentry.captureException) {
+        // @ts-expect-error - Sentry may be injected at runtime
+        window.Sentry.captureException(error, { extra: errorInfo });
+      }
+    } catch (sentryError) {
+      // Silently fail if Sentry is not available
+      if (process.env.NODE_ENV === 'development') {
+        console.debug('Sentry not available:', sentryError);
+      }
     }
   };
 

@@ -2,7 +2,8 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { ProjectCard } from "@/components/projects/ProjectCard";
 import { CreateProjectDialog } from "@/components/projects/CreateProjectDialog";
-import { useState } from "react";
+import { CreateEngagementDialog } from "@/components/projects/CreateEngagementDialog";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,12 +15,17 @@ const Projects = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showCreateEngagementDialog, setShowCreateEngagementDialog] = useState(false);
   const { data: projects, isLoading } = useProjects();
 
-  const filteredProjects = projects?.filter(project =>
-    project.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    project.description?.toLowerCase().includes(searchQuery.toLowerCase())
-  ) || [];
+  const filteredProjects = useMemo(() => {
+    if (!projects) return [];
+    const lowerSearch = searchQuery.toLowerCase();
+    return projects.filter(project =>
+      project.name.toLowerCase().includes(lowerSearch) ||
+      project.description?.toLowerCase().includes(lowerSearch)
+    );
+  }, [projects, searchQuery]);
 
   return (
     <div className="flex h-screen bg-background">
@@ -44,13 +50,23 @@ const Projects = () => {
                 <h1 className="text-2xl font-bold text-foreground">Projects</h1>
                 <p className="text-muted-foreground">Manage your security projects and engagements</p>
               </div>
-              <Button 
-                onClick={() => setShowCreateDialog(true)}
-                className="gap-2"
-              >
-                <Plus className="h-4 w-4" />
-                New Project
-              </Button>
+              <div className="flex gap-2">
+                <Button 
+                  onClick={() => setShowCreateEngagementDialog(true)}
+                  variant="outline"
+                  className="gap-2"
+                >
+                  <Plus className="h-4 w-4" />
+                  New Engagement
+                </Button>
+                <Button 
+                  onClick={() => setShowCreateDialog(true)}
+                  className="gap-2"
+                >
+                  <Plus className="h-4 w-4" />
+                  New Project
+                </Button>
+              </div>
             </div>
 
             {/* Search and Filters */}
@@ -121,6 +137,11 @@ const Projects = () => {
       <CreateProjectDialog 
         open={showCreateDialog} 
         onOpenChange={setShowCreateDialog} 
+      />
+      
+      <CreateEngagementDialog 
+        open={showCreateEngagementDialog} 
+        onOpenChange={setShowCreateEngagementDialog} 
       />
     </div>
   );

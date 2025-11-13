@@ -2,7 +2,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { LucideIcon, Play, Settings, Info } from "lucide-react";
+import { useLabMode } from "@/hooks/useLabMode";
+import { LucideIcon, Play, Settings, Info, Lock } from "lucide-react";
 
 interface ToolCardProps {
   name?: string;
@@ -39,6 +40,7 @@ const categoryStyles = {
 
 const statusBadges = {
   ready: { variant: "outline" as const, text: "Ready", className: "border-success/30 text-success" },
+  active: { variant: "outline" as const, text: "Active", className: "border-success/30 text-success" },
   running: { variant: "default" as const, text: "Running", className: "bg-warning/10 text-warning border-warning/20" },
   disabled: { variant: "secondary" as const, text: "Disabled", className: "" },
   "lab-only": { variant: "destructive" as const, text: "Lab Only", className: "" },
@@ -59,6 +61,8 @@ export function ToolCard({
   restricted,
   className
 }: ToolCardProps) {
+  const { canAccessLabTools } = useLabMode();
+  
   // Use tool object if provided, otherwise use individual props
   const name = tool?.name || propName || "Unknown Tool";
   const description = tool?.description || propDescription || "";
@@ -70,7 +74,8 @@ export function ToolCard({
   
   const Icon = icon;
   const statusConfig = statusBadges[status as keyof typeof statusBadges] || statusBadges.ready;
-  const canRun = status === "ready" || status === "running";
+  const isLabOnly = status === "lab-only" || restricted;
+  const canRun = !isLabOnly || canAccessLabTools();
   
   return (
     <Card className={cn(
@@ -115,20 +120,39 @@ export function ToolCard({
         
         <div className="flex items-center gap-2">
           <Button
-            variant={canRun ? "premium" : "outline"}
+            variant={canRun ? "default" : "outline"}
             size="sm"
-            className="flex-1"
+            className="flex-1 cursor-pointer"
             disabled={!canRun}
-            onClick={onRun || onLaunch}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (isLabOnly && !canAccessLabTools()) {
+                alert("This tool requires Lab Mode to be enabled. Please enable Lab Mode in the sidebar to access destructive tools.");
+                return;
+              }
+              if (onRun) {
+                onRun();
+              } else if (onLaunch) {
+                onLaunch();
+              }
+            }}
           >
-            <Play className="h-3 w-3 mr-2" />
-            {status === "running" ? "View Logs" : "Run Tool"}
+            {isLabOnly && !canAccessLabTools() ? (
+              <Lock className="h-3 w-3 mr-2" />
+            ) : (
+              <Play className="h-3 w-3 mr-2" />
+            )}
+            {isLabOnly && !canAccessLabTools() ? "Lab Mode Required" : 
+             status === "running" ? "View Logs" : "Run Tool"}
           </Button>
           
           <Button
             variant="ghost"
             size="sm"
             onClick={onConfigure}
+            disabled={!onConfigure}
+            aria-label="Configure tool"
           >
             <Settings className="h-3 w-3" />
           </Button>
@@ -136,6 +160,10 @@ export function ToolCard({
           <Button
             variant="ghost"
             size="sm"
+            onClick={() => {
+              // Info button functionality - could show tool details
+            }}
+            aria-label="Tool information"
           >
             <Info className="h-3 w-3" />
           </Button>

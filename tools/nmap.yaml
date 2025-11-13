@@ -1,0 +1,36 @@
+# Nmap Tool Manifest
+# Defines how to execute Nmap scans in AEGIS
+name: nmap
+image: aegis/nmap-runner:1.0.0
+command: ["/entrypoint.sh"]
+parameters:
+  - name: target
+    type: string
+    required: true
+    description: Target IP address or hostname to scan
+  - name: ports
+    type: string
+    default: "1-65535"
+    description: Port range to scan (e.g., "80,443" or "1-1000")
+  - name: scan_type
+    type: string
+    default: "-sV"
+    allowed: ["-sS", "-sV", "-sC", "-sS -sV"]
+    description: Nmap scan type flags
+  - name: timing
+    type: string
+    default: "T3"
+    allowed: ["T0", "T1", "T2", "T3", "T4", "T5"]
+    description: Timing template (T0=slowest, T5=fastest)
+output:
+  - path: /out/nmap.xml
+    type: xml
+    parser: nmap
+safety:
+  destructive: false
+  requires_lab_mode: false
+  resource_limits:
+    cpus: "0.5"
+    memory: "512m"
+    timeout_seconds: 900
+

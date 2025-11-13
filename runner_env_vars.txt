@@ -1,0 +1,8 @@
+
+# Add these to your .env.local file:
+
+# Runner service variables (required for Tool Runner)
+SUPABASE_URL=${VITE_SUPABASE_URL}
+SUPABASE_SERVICE_KEY=your-service-role-key-here-paste-from-supabase-dashboard
+ORG_SECRET_KEY=1cfa6330093e2dd915b86aeaf6bf3bc7815b9f64f4c9129603de06348f9fb29f
+

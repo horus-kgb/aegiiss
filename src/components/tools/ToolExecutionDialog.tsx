@@ -8,13 +8,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
 import { FileUpload, HashFileUpload, WordlistUpload, MalwareUpload, EvidenceUpload } from "@/components/ui/file-upload";
-import { useCreateJob } from "@/hooks/useJobs";
-import { useProjects } from "@/hooks/useProjects";
+import { useCreateJob, useUpdateJob } from "@/hooks/useJobs";
+import { useProjects, useEngagements } from "@/hooks/useProjects";
 import { useToast } from "@/hooks/use-toast";
 import { validationSchemas, validateUserInput, sanitizeInput } from "@/lib/validation";
 import { getToolDisplayName } from "@/lib/toolMappings";
-import { LucideIcon, Play, AlertTriangle, Info, Target, Settings } from "lucide-react";
+import { ToolFormFactory } from "./specialized/ToolFormFactory";
+import { LucideIcon, Play, AlertTriangle, Info, Target, Settings, Loader2 } from "lucide-react";
+import { toolConfigs as externalToolConfigs, ToolConfig } from "@/lib/toolConfigs";
 
 interface ToolExecutionDialogProps {
   open: boolean;
@@ -29,17 +32,9 @@ interface ToolExecutionDialogProps {
   };
 }
 
-interface ToolConfig {
-  name: string;
-  parameters: Record<string, any>;
-  presets: Array<{
-    name: string;
-    description: string;
-    parameters: Record<string, any>;
-  }>;
-}
+// ToolConfig type now shared from lib/toolConfigs
 
-const toolConfigs: Record<string, ToolConfig> = {
+const toolConfigs: Record<string, ToolConfig> = Object.keys(externalToolConfigs).length > 0 ? externalToolConfigs : {
   // Offensive Tools
   "Nmap": {
     name: "Nmap",
@@ -580,20 +575,584 @@ const toolConfigs: Record<string, ToolConfig> = {
         }
       }
     ]
+  },
+  
+  // Additional Tools for Vulnerability Assessment
+  "Nessus": {
+    name: "Nessus",
+    parameters: {
+      target: "",
+      policy: "basic",
+      portRange: "1-65535",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Basic Scan",
+        description: "Standard vulnerability scan",
+        parameters: {
+          target: "",
+          policy: "basic",
+          portRange: "1-65535",
+          additionalFlags: "--safe"
+        }
+      },
+      {
+        name: "Comprehensive Scan",
+        description: "Full vulnerability assessment",
+        parameters: {
+          target: "",
+          policy: "comprehensive",
+          portRange: "1-65535",
+          additionalFlags: "--aggressive"
+        }
+      }
+    ]
+  },
+  "OpenVAS": {
+    name: "OpenVAS",
+    parameters: {
+      target: "",
+      config: "Full and fast",
+      portRange: "1-65535",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Quick Scan",
+        description: "Fast vulnerability scan",
+        parameters: {
+          target: "",
+          config: "Full and fast",
+          portRange: "1-65535",
+          additionalFlags: "--quick"
+        }
+      }
+    ]
+  },
+  "Nikto": {
+    name: "Nikto",
+    parameters: {
+      target: "",
+      port: "80,443",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Web Scan",
+        description: "Web server vulnerability scan",
+        parameters: {
+          target: "",
+          port: "80,443",
+          additionalFlags: "-h"
+        }
+      }
+    ]
+  },
+  "OWASP ZAP": {
+    name: "OWASP ZAP",
+    parameters: {
+      target: "",
+      context: "default",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Web App Scan",
+        description: "Web application security testing",
+        parameters: {
+          target: "",
+          context: "default",
+          additionalFlags: "--spider"
+        }
+      }
+    ]
+  },
+  "Qualys VMDR": {
+    name: "Qualys VMDR",
+    parameters: {
+      target: "",
+      scanType: "external",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "External Scan",
+        description: "External vulnerability assessment",
+        parameters: {
+          target: "",
+          scanType: "external",
+          additionalFlags: "--external"
+        }
+      }
+    ]
+  },
+  
+  // Additional Tools for Reconnaissance
+  "Shodan": {
+    name: "Shodan",
+    parameters: {
+      query: "",
+      filters: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Device Search",
+        description: "Search for internet-connected devices",
+        parameters: {
+          query: "",
+          filters: "",
+          additionalFlags: "--limit 100"
+        }
+      }
+    ]
+  },
+  "Subfinder": {
+    name: "Subfinder",
+    parameters: {
+      domain: "",
+      sources: "all",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Subdomain Discovery",
+        description: "Find subdomains for target domain",
+        parameters: {
+          domain: "",
+          sources: "all",
+          additionalFlags: "-silent"
+        }
+      }
+    ]
+  },
+  "TheHarvester": {
+    name: "TheHarvester",
+    parameters: {
+      domain: "",
+      sources: "all",
+      limit: "500",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Email Discovery",
+        description: "Find email addresses for domain",
+        parameters: {
+          domain: "",
+          sources: "all",
+          limit: "500",
+          additionalFlags: "-b google"
+        }
+      }
+    ]
+  },
+  "Masscan": {
+    name: "Masscan",
+    parameters: {
+      target: "",
+      ports: "1-65535",
+      rate: "1000",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Fast Port Scan",
+        description: "High-speed port scanning",
+        parameters: {
+          target: "",
+          ports: "1-65535",
+          rate: "1000",
+          additionalFlags: "--rate 1000"
+        }
+      }
+    ]
+  },
+  "DNSRecon": {
+    name: "DNSRecon",
+    parameters: {
+      domain: "",
+      type: "all",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "DNS Enumeration",
+        description: "DNS reconnaissance and enumeration",
+        parameters: {
+          domain: "",
+          type: "all",
+          additionalFlags: "-d"
+        }
+      }
+    ]
+  },
+  "Recon-ng": {
+    name: "Recon-ng",
+    parameters: {
+      module: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Web Reconnaissance",
+        description: "Web-based reconnaissance",
+        parameters: {
+          module: "recon/domains-hosts/google_site_web",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  
+  // Additional Tools for Exploitation
+  "Metasploit Framework": {
+    name: "Metasploit Framework",
+    parameters: {
+      exploit: "",
+      payload: "",
+      target: "",
+      lhost: "",
+      lport: "4444",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Exploit Scan",
+        description: "Scan for available exploits",
+        parameters: {
+          exploit: "",
+          payload: "",
+          target: "",
+          lhost: "",
+          lport: "4444",
+          additionalFlags: "--check"
+        }
+      }
+    ]
+  },
+  "Cobalt Strike": {
+    name: "Cobalt Strike",
+    parameters: {
+      listener: "",
+      payload: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Beacon Setup",
+        description: "Set up Cobalt Strike beacon",
+        parameters: {
+          listener: "http",
+          payload: "windows/beacon_http/reverse_http",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "Empire": {
+    name: "Empire",
+    parameters: {
+      listener: "",
+      stager: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "PowerShell Listener",
+        description: "Set up PowerShell listener",
+        parameters: {
+          listener: "http",
+          stager: "multi/launcher",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "ExploitDB": {
+    name: "ExploitDB",
+    parameters: {
+      search: "",
+      platform: "all",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Exploit Search",
+        description: "Search for exploits",
+        parameters: {
+          search: "",
+          platform: "all",
+          additionalFlags: "-s"
+        }
+      }
+    ]
+  },
+  "Exploit Pack": {
+    name: "Exploit Pack",
+    parameters: {
+      target: "",
+      exploit: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Exploit Execution",
+        description: "Execute exploit against target",
+        parameters: {
+          target: "",
+          exploit: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "BeEF": {
+    name: "BeEF",
+    parameters: {
+      target: "",
+      hook: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Browser Hook",
+        description: "Hook browser for exploitation",
+        parameters: {
+          target: "",
+          hook: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "Social Engineer Toolkit": {
+    name: "Social Engineer Toolkit",
+    parameters: {
+      attack: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Phishing Attack",
+        description: "Social engineering phishing attack",
+        parameters: {
+          attack: "web",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "Armitage": {
+    name: "Armitage",
+    parameters: {
+      target: "",
+      exploit: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "GUI Exploitation",
+        description: "Graphical exploit management",
+        parameters: {
+          target: "",
+          exploit: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  
+  // Additional Tools for Post-Exploitation
+  "Mimikatz": {
+    name: "Mimikatz",
+    parameters: {
+      command: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Credential Dump",
+        description: "Extract credentials from memory",
+        parameters: {
+          command: "sekurlsa::logonpasswords",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "BloodHound": {
+    name: "BloodHound",
+    parameters: {
+      domain: "",
+      collection: "all",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "AD Collection",
+        description: "Collect Active Directory data",
+        parameters: {
+          domain: "",
+          collection: "all",
+          additionalFlags: "-c all"
+        }
+      }
+    ]
+  },
+  "LaZagne": {
+    name: "LaZagne",
+    parameters: {
+      module: "all",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Credential Recovery",
+        description: "Recover stored credentials",
+        parameters: {
+          module: "all",
+          target: "",
+          additionalFlags: "-a"
+        }
+      }
+    ]
+  },
+  "Invoke-Kerberoast": {
+    name: "Invoke-Kerberoast",
+    parameters: {
+      target: "",
+      outputFormat: "hashcat",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Kerberoasting",
+        description: "Kerberoasting attack",
+        parameters: {
+          target: "",
+          outputFormat: "hashcat",
+          additionalFlags: "-OutputFormat Hashcat"
+        }
+      }
+    ]
+  },
+  "PowerSploit": {
+    name: "PowerSploit",
+    parameters: {
+      module: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "PowerShell Module",
+        description: "Execute PowerShell module",
+        parameters: {
+          module: "",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "SharpHound": {
+    name: "SharpHound",
+    parameters: {
+      collection: "all",
+      domain: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "AD Data Collection",
+        description: "Collect Active Directory data",
+        parameters: {
+          collection: "all",
+          domain: "",
+          additionalFlags: "-c all"
+        }
+      }
+    ]
+  },
+  "Rubeus": {
+    name: "Rubeus",
+    parameters: {
+      command: "",
+      target: "",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Kerberos Abuse",
+        description: "Kerberos attack toolkit",
+        parameters: {
+          command: "kerberoast",
+          target: "",
+          additionalFlags: ""
+        }
+      }
+    ]
+  },
+  "WinPEAS": {
+    name: "WinPEAS",
+    parameters: {
+      target: "",
+      checks: "all",
+      additionalFlags: ""
+    },
+    presets: [
+      {
+        name: "Privilege Escalation",
+        description: "Windows privilege escalation check",
+        parameters: {
+          target: "",
+          checks: "all",
+          additionalFlags: "-a"
+        }
+      }
+    ]
   }
 };
 
 export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionDialogProps) {
   const [selectedPreset, setSelectedPreset] = useState<string>("");
-  const [parameters, setParameters] = useState<Record<string, any>>({});
-  const [selectedProject, setSelectedProject] = useState<string>("");
+  const [parameters, setParameters] = useState<Record<string, unknown>>({});
+  const [selectedProject, setSelectedProject] = useState<string>("default");
   const [jobName, setJobName] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
+  const [safetyConsent, setSafetyConsent] = useState(false);
+  const [authorizationConfirmed, setAuthorizationConfirmed] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
   
   const createJob = useCreateJob();
+  const updateJob = useUpdateJob();
   const { data: projects } = useProjects();
+  // Get all engagements, or engagements for selected project
+  const { data: allEngagements } = useEngagements(); // All engagements
+  const { data: projectEngagements } = useEngagements(selectedProject !== "default" ? selectedProject : undefined);
+  const engagements = selectedProject !== "default" ? projectEngagements : allEngagements;
   const { toast } = useToast();
+  
+  // Check if tool is destructive or requires lab mode
+  const isLabOnly = tool.status === "lab-only";
+  const destructiveTools = ['sqlmap', 'metasploit', 'cobaltstrike', 'empire'];
+  const isDestructive = destructiveTools.includes(tool.name.toLowerCase());
+  const requiresLabMode = isLabOnly || isDestructive;
+  
   
   const config = toolConfigs[tool.name] || {
     name: tool.name,
@@ -609,7 +1168,7 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
     }
   };
 
-  const handleParameterChange = (key: string, value: any) => {
+  const handleParameterChange = (key: string, value: unknown) => {
     try {
       let sanitizedValue = value;
       
@@ -670,6 +1229,26 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
     // Default file upload for other tools
     return <FileUpload onFilesSelected={handleFilesSelected} maxFiles={5} />;
   };
+  function isTargetAllowed(target: string, cidrs: string[]): boolean {
+    // Basic CIDR check (single IPv4 or exact match) to avoid heavy deps in client
+    // Accept if any CIDR is '*' as wildcard
+    if (cidrs.includes('*')) return true;
+    // Exact match allowance
+    if (cidrs.includes(target)) return true;
+    // Simple CIDR handling: x.y.z.w/n
+    const toInt = (ip: string) => ip.split('.').reduce((a, o) => (a << 8) + (parseInt(o, 10) || 0), 0) >>> 0;
+    const ipInt = toInt(target);
+    return cidrs.some(c => {
+      const [net, bitsStr] = c.split('/');
+      if (!net || !bitsStr) return false;
+      const bits = parseInt(bitsStr, 10);
+      if (isNaN(bits) || bits < 0 || bits > 32) return false;
+      const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+      const netInt = toInt(net);
+      return (ipInt & mask) === (netInt & mask);
+    });
+  }
+
 
   const needsFileUpload = () => {
     const toolName = tool.name.toLowerCase();
@@ -683,6 +1262,25 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
   };
 
   const handleSubmit = async () => {
+    // Safety checks for destructive/lab mode tools
+    if (requiresLabMode && !safetyConsent) {
+      toast({
+        title: "Safety Consent Required",
+        description: "You must acknowledge the safety warnings before running this tool.",
+        variant: "destructive"
+      });
+      return;
+    }
+    
+    if (isDestructive && !authorizationConfirmed) {
+      toast({
+        title: "Authorization Required",
+        description: "You must confirm that you have valid authorization to run this destructive tool.",
+        variant: "destructive"
+      });
+      return;
+    }
+    
     if (!jobName.trim()) {
       toast({
         title: "Missing Information",
@@ -709,10 +1307,48 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
         validationSchema = validationSchemas.hydra;
       } else if (toolName.includes('hashcat')) {
         validationSchema = validationSchemas.hashcat;
+      } else if (toolName.includes('mimikatz')) {
+        validationSchema = validationSchemas.mimikatz;
+      } else if (toolName.includes('metasploit')) {
+        validationSchema = validationSchemas.metasploit;
+      } else if (toolName.includes('bloodhound')) {
+        validationSchema = validationSchemas.bloodhound;
+      } else if (toolName.includes('lazagne')) {
+        validationSchema = validationSchemas.lazagne;
+      } else if (toolName.includes('nessus')) {
+        validationSchema = validationSchemas.nessus;
+      } else if (toolName.includes('openvas')) {
+        validationSchema = validationSchemas.openvas;
+      } else if (toolName.includes('nikto')) {
+        validationSchema = validationSchemas.nikto;
+      } else if (toolName.includes('zap')) {
+        validationSchema = validationSchemas.zap;
+      } else if (toolName.includes('shodan')) {
+        validationSchema = validationSchemas.shodan;
+      } else if (toolName.includes('subfinder')) {
+        validationSchema = validationSchemas.subfinder;
+      } else if (toolName.includes('masscan')) {
+        validationSchema = validationSchemas.masscan;
+      } else if (toolName.includes('dnsrecon')) {
+        validationSchema = validationSchemas.dnsrecon;
       }
       
       if (validationSchema) {
         validationSchema.parse(parameters);
+      }
+
+      // Additional authorization + allowlist checks for Metasploit
+      if (toolName.includes('metasploit')) {
+        if (!parameters.authorized) {
+          throw new Error('You must confirm authorization to run this action.');
+        }
+        const allowlist = (import.meta.env.VITE_ALLOWED_TARGET_CIDRS as string | undefined)?.split(',').map(s => s.trim()).filter(Boolean) || [];
+        if (allowlist.length > 0) {
+          const target = String(parameters.target || '');
+          if (!isTargetAllowed(target, allowlist)) {
+            throw new Error('Target is not in the allowed CIDR list.');
+          }
+        }
       }
     } catch (error) {
       toast({
@@ -723,17 +1359,51 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
       return;
     }
 
-    // If no project is selected, create a default one or use a placeholder
-    const projectId = selectedProject || "default-project";
+    // Validate that we have a valid engagement
+    // Jobs require an engagement_id, not a project_id
+    let engagementId: string | null = null;
+    
+    // Try to find an engagement
+    if (engagements && engagements.length > 0) {
+      // Use the first active engagement, or first engagement if none are active
+      const activeEngagement = engagements.find(e => e.status === 'active') || engagements[0];
+      engagementId = activeEngagement.id;
+    }
+    
+    if (!engagementId) {
+      toast({
+        title: "No Engagement Available",
+        description: "Please create a project and engagement first. Go to the Projects page to create one, then ensure the engagement is set to 'active' status.",
+        variant: "destructive",
+        duration: 5000
+      });
+      return;
+    }
+
+    // Basic parameter validation
+    const computedTarget = (parameters as any).target || (parameters as any).domain || (parameters as any).url || (parameters as any).endpoint;
+    if (!computedTarget || String(computedTarget).trim() === '') {
+      toast({
+        title: 'Target required',
+        description: 'Please provide a valid target for the scan.',
+        variant: 'destructive'
+      });
+      return;
+    }
+
+    // Ensure job has a name
+    const finalJobName = jobName && jobName.trim().length > 0
+      ? jobName.trim()
+      : `${tool.name} Scan - ${new Date().toLocaleString()}`;
 
     setIsSubmitting(true);
     try {
       const jobData = {
-        engagement_id: projectId,
-        name: jobName,
+        engagement_id: engagementId,
+        name: finalJobName,
         tool: tool.name,
         category: tool.category,
-        target: parameters.target || parameters.domain || parameters.url || parameters.endpoint || "Unknown",
+        target: computedTarget,
         parameters,
         status: 'queued' as const,
         progress: 0,
@@ -745,7 +1415,11 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
 
       console.log("Creating job with data:", jobData);
       
-      await createJob.mutateAsync(jobData);
+      const created = await createJob.mutateAsync({ jobData, options: { background: runInBackground, notifyRunner: true } });
+      if (!runInBackground && created?.id) {
+        // Reflect live run immediately in UI
+        await updateJob.mutateAsync({ id: created.id, updates: { status: 'running', started_at: new Date().toISOString() as any } as any });
+      }
 
       toast({
         title: "Job Created Successfully!",
@@ -757,12 +1431,34 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
       setSelectedPreset("");
       setParameters({});
       setJobName("");
-      setSelectedProject("");
+      setSelectedProject("default");
     } catch (error) {
       console.error("Job creation error:", error);
+      
+      // Extract meaningful error message
+      let errorMessage = "Failed to create job. Please try again.";
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        // Provide more helpful error messages
+        if (error.message.includes("Engagement not found") || error.message.includes("engagement") || error.message.includes("foreign key")) {
+          errorMessage = "The selected project/engagement was not found. Please select a valid project with an active engagement. Go to the Projects page to create one.";
+        } else if (error.message.includes("Tool not found")) {
+          errorMessage = "The selected tool is not available. Please try a different tool.";
+        } else if (error.message.includes("Lab mode required")) {
+          errorMessage = "This tool requires Lab Mode to be enabled for the engagement. Please enable Lab Mode in the engagement settings.";
+        } else if (error.message.includes("Authorization required")) {
+          errorMessage = "This tool requires a valid authorization artifact. Please ensure authorization is set up for this engagement.";
+        } else if (error.message.includes("unique") || error.message.includes("already exists")) {
+          errorMessage = "A job with this name already exists. Please use a different job name.";
+        } else if (error.message.includes("not authenticated") || error.message.includes("authentication")) {
+          errorMessage = "You are not authenticated. Please log in and try again.";
+        }
+      }
+      
       toast({
         title: "Error Creating Job",
-        description: error instanceof Error ? error.message : "Failed to create job. Please try again.",
+        description: errorMessage,
         variant: "destructive"
       });
     } finally {
@@ -770,7 +1466,6 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
     }
   };
 
-  const isLabOnly = tool.status === "lab-only";
   const canRun = tool.status === "ready" || tool.status === "running";
 
   return (
@@ -779,18 +1474,45 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
             <tool.icon className="h-6 w-6" />
-            Execute {getToolDisplayName(tool.name)}
+            Run {getToolDisplayName(tool.name)}
           </DialogTitle>
           <DialogDescription>
             Configure and run {getToolDisplayName(tool.name)} v{tool.version}
           </DialogDescription>
         </DialogHeader>
 
-        {isLabOnly && (
-          <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertDescription>
-              This tool requires Lab Mode to be enabled. Only use in authorized testing environments.
+        {/* Safety Warnings */}
+        {requiresLabMode && (
+          <Alert variant="destructive" className="border-red-500/50 bg-red-950/20">
+            <AlertTriangle className="h-4 w-4 text-red-400" />
+            <AlertDescription className="text-red-200">
+              <strong className="font-semibold">⚠️ LAB MODE REQUIRED</strong>
+              <p className="mt-1">
+                This tool requires Lab Mode to be enabled on the engagement. Only use in authorized testing environments.
+                {isDestructive && (
+                  <>
+                    <br />
+                    <strong className="font-semibold text-red-300">DESTRUCTIVE TOOL:</strong> This tool can modify or damage target systems.
+                    A valid authorization artifact is required before execution.
+                  </>
+                )}
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
+        
+        {isDestructive && (
+          <Alert variant="destructive" className="border-orange-500/50 bg-orange-950/20">
+            <AlertTriangle className="h-4 w-4 text-orange-400" />
+            <AlertDescription className="text-orange-200">
+              <strong className="font-semibold">🔴 DESTRUCTIVE TOOL WARNING</strong>
+              <ul className="mt-2 ml-4 list-disc space-y-1 text-sm">
+                <li>This tool can cause permanent changes or damage to target systems</li>
+                <li>Valid authorization artifact must exist for this engagement</li>
+                <li>Target must be within authorized scope</li>
+                <li>All actions are logged and audited</li>
+                <li>Only use with explicit written authorization</li>
+              </ul>
             </AlertDescription>
           </Alert>
         )}
@@ -813,7 +1535,7 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
                       <SelectValue placeholder="Select a project (or leave blank for default)" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">Default Project</SelectItem>
+                      <SelectItem value="default">Any Available Engagement</SelectItem>
                       {projects?.map((project) => (
                         <SelectItem key={project.id} value={project.id}>
                           {project.name}
@@ -821,10 +1543,22 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
                       ))}
                     </SelectContent>
                   </Select>
-                  {!projects || projects.length === 0 && (
-                    <p className="text-xs text-muted-foreground">
-                      No projects found. A default project will be used.
-                    </p>
+                  {engagements && engagements.length > 0 ? (
+                    <div className="text-xs text-muted-foreground space-y-1">
+                      <p>Using engagement: <span className="font-medium text-foreground">{engagements.find(e => e.status === 'active')?.name || engagements[0]?.name}</span></p>
+                      {engagements.find(e => e.status === 'active') ? (
+                        <Badge variant="outline" className="text-xs text-success border-success/30">Active</Badge>
+                      ) : (
+                        <p className="text-warning">No active engagement found, using first available</p>
+                      )}
+                    </div>
+                  ) : (
+                    <Alert variant="destructive" className="py-2">
+                      <AlertTriangle className="h-3 w-3" />
+                      <AlertDescription className="text-xs">
+                        No engagements found. Please create a project and engagement first in the Projects page.
+                      </AlertDescription>
+                    </Alert>
                   )}
                 </div>
 
@@ -854,53 +1588,34 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
                       </SelectContent>
                     </Select>
                     {selectedPreset && (
+                      <div className="flex items-center gap-2">
                       <p className="text-sm text-muted-foreground">
                         {config.presets.find(p => p.name === selectedPreset)?.description}
                       </p>
+                        {(() => {
+                          const name = selectedPreset.toLowerCase();
+                          const isSafe = name.includes('safe') || name.includes('passive') || name.includes('quick');
+                          const isIntrusive = name.includes('intrusive') || name.includes('comprehensive') || name.includes('active');
+                          if (isSafe) return <Badge variant="outline" className="text-xs text-success border-success/30">Safe</Badge>;
+                          if (isIntrusive) return <Badge variant="outline" className="text-xs text-warning border-warning/30">Intrusive</Badge>;
+                          return null;
+                        })()}
+                      </div>
                     )}
+                    <p className="text-xs text-muted-foreground">
+                      Safe presets avoid disruptive checks. Intrusive presets may impact targets and should only be used with explicit permission.
+                    </p>
                   </div>
                 )}
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Target className="h-5 w-5" />
-                  Tool Parameters
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {Object.entries(config.parameters).map(([key, defaultValue]) => (
-                  <div key={key} className="space-y-2">
-                    <Label htmlFor={key}>{key.charAt(0).toUpperCase() + key.slice(1)}</Label>
-                    {key === "target" || key === "domain" ? (
-                      <Input
-                        id={key}
-                        placeholder={`Enter ${key}...`}
-                        value={parameters[key] || ""}
-                        onChange={(e) => handleParameterChange(key, e.target.value)}
-                      />
-                    ) : key === "additionalFlags" ? (
-                      <Textarea
-                        id={key}
-                        placeholder="Additional command line flags..."
-                        value={parameters[key] || ""}
-                        onChange={(e) => handleParameterChange(key, e.target.value)}
-                        rows={2}
-                      />
-                    ) : (
-                      <Input
-                        id={key}
-                        placeholder={String(defaultValue)}
-                        value={parameters[key] || ""}
-                        onChange={(e) => handleParameterChange(key, e.target.value)}
-                      />
-                    )}
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+            {/* Specialized Tool Form */}
+            <ToolFormFactory
+              toolName={tool.name}
+              parameters={parameters}
+              onParameterChange={handleParameterChange}
+            />
 
             {needsFileUpload() && (
               <Card>
@@ -973,17 +1688,75 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 pt-4 border-t">
+        {/* Safety Consent Checkboxes */}
+        {requiresLabMode && (
+          <Card className="border-yellow-500/50 bg-yellow-950/20">
+            <CardContent className="pt-6">
+              <div className="space-y-4">
+                <div className="flex items-start space-x-3">
+                  <Checkbox
+                    id="safety-consent"
+                    checked={safetyConsent}
+                    onCheckedChange={(checked) => setSafetyConsent(checked === true)}
+                    className="mt-1"
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="safety-consent" className="text-sm font-medium cursor-pointer">
+                      I acknowledge the safety warnings and understand this tool requires Lab Mode
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      I confirm the engagement has Lab Mode enabled and I am authorized to use this tool in the testing environment.
+                    </p>
+                  </div>
+                </div>
+                
+                {isDestructive && (
+                  <div className="flex items-start space-x-3">
+                    <Checkbox
+                      id="authorization-consent"
+                      checked={authorizationConfirmed}
+                      onCheckedChange={(checked) => setAuthorizationConfirmed(checked === true)}
+                      className="mt-1"
+                    />
+                    <div className="flex-1">
+                      <Label htmlFor="authorization-consent" className="text-sm font-medium cursor-pointer">
+                        I confirm valid authorization artifact exists for this engagement
+                      </Label>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        A signed authorization artifact must exist for this engagement with the target in scope and valid time window.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="flex items-center justify-between gap-3 pt-4 border-t bg-card/50 backdrop-blur-sm rounded-b-lg">
+          <div className="flex items-center gap-2">
+            <Checkbox id="run-in-background" checked={runInBackground} onCheckedChange={(c) => setRunInBackground(c === true)} />
+            <Label htmlFor="run-in-background" className="text-sm">Run in background</Label>
+          </div>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button 
             onClick={handleSubmit}
-            disabled={!canRun || isSubmitting || !jobName.trim()}
+            disabled={!canRun || isSubmitting || (requiresLabMode && !safetyConsent) || (isDestructive && !authorizationConfirmed)}
             className="gap-2"
           >
-            <Play className="h-4 w-4" />
-            {isSubmitting ? "Creating Job..." : "Execute Tool"}
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                Creating Job...
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4 mr-2" />
+                {runInBackground ? 'Run in Background' : 'Run Live'}
+              </>
+            )}
           </Button>
         </div>
       </DialogContent>

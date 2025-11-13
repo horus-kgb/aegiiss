@@ -1,0 +1,46 @@
+# SQLMap Tool Manifest
+# Automatic SQL injection and database takeover tool
+# WARNING: Destructive tool - requires lab_mode and authorization artifact
+name: sqlmap
+image: sqlmapproject/sqlmap:latest
+command: ["/bin/sh", "-c", "python3 sqlmap.py -u ${TARGET} --batch --output-dir=/out --dump-all --batch ${PARAMS_SQLMAP_FLAGS} || true"]
+parameters:
+  - name: target
+    type: string
+    required: true
+    description: Target URL with vulnerable parameter (e.g., "http://example.com/page?id=1")
+  - name: method
+    type: string
+    default: "GET"
+    allowed: ["GET", "POST"]
+    description: HTTP method
+  - name: data
+    type: string
+    default: ""
+    description: POST data string
+  - name: cookie
+    type: string
+    default: ""
+    description: HTTP Cookie header value
+  - name: level
+    type: number
+    default: 1
+    allowed: [1, 2, 3, 4, 5]
+    description: Level of tests to perform (1-5)
+  - name: risk
+    type: number
+    default: 1
+    allowed: [1, 2, 3]
+    description: Risk of tests (1-3, higher = more intrusive)
+output:
+  - path: /out
+    type: json
+    parser: sqlmap
+safety:
+  destructive: true
+  requires_lab_mode: true
+  resource_limits:
+    cpus: "1.0"
+    memory: "1g"
+    timeout_seconds: 3600
+

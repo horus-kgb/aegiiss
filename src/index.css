@@ -4,33 +4,34 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Aegis Cybersecurity Platform Design System - Dark theme with purple accents */
+/* Aegis Design System - Futuristic dark theme */
 
 @layer base {
   :root {
-    /* Dark theme (primary) - Professional cybersecurity aesthetic */
-    --background: 217 19% 9%;
-    --foreground: 217 11% 95%;
+    /* Brand: sleek, minimal, dark, futuristic */
+    /* Backgrounds align with #0B0B0C and #111113 */
+    --background: 240 6% 4%;        /* #0B0B0C */
+    --foreground: 0 0% 89%;         /* #E2E2E2 */
 
-    --card: 217 19% 11%;
-    --card-foreground: 217 11% 95%;
+    --card: 240 4% 6%;              /* #111113 */
+    --card-foreground: 0 0% 89%;
 
-    --popover: 217 19% 11%;
-    --popover-foreground: 217 11% 95%;
+    --popover: 240 4% 6%;
+    --popover-foreground: 0 0% 89%;
 
-    /* Purple primary colors - Aegis brand */
-    --primary: 262 84% 58%;
-    --primary-foreground: 217 11% 95%;
-    --primary-glow: 262 84% 70%;
+    /* Accent: light silver/gray pulled from brand */
+    --primary: 0 0% 89%;            /* #E2E2E2 */
+    --primary-foreground: 240 6% 4%;
+    --primary-glow: 0 0% 98%;
 
-    --secondary: 217 19% 15%;
-    --secondary-foreground: 217 11% 85%;
+    --secondary: 240 4% 9%;
+    --secondary-foreground: 0 0% 85%;
 
-    --muted: 217 19% 13%;
-    --muted-foreground: 217 11% 65%;
+    --muted: 240 4% 10%;
+    --muted-foreground: 0 0% 64%;
 
-    --accent: 262 44% 25%;
-    --accent-foreground: 262 84% 85%;
+    --accent: 0 0% 89%;
+    --accent-foreground: 240 6% 4%;
 
     /* Status colors */
     --destructive: 0 84% 58%;
@@ -46,31 +47,35 @@
     --info-foreground: 217 11% 95%;
 
     /* Borders and inputs */
-    --border: 217 19% 19%;
-    --input: 217 19% 15%;
-    --ring: 262 84% 58%;
+    --border: 0 0% 13%;              /* rgba(255,255,255,0.1) */
+    --input: 240 4% 9%;
+    --ring: 0 0% 89%;
 
     --radius: 0.75rem;
 
+    /* UI scaling */
+    --ui-scale: 1;
+    --font-scale: 1;
+
     /* Sidebar */
-    --sidebar-background: 217 19% 7%;
-    --sidebar-foreground: 217 11% 80%;
-    --sidebar-primary: 262 84% 58%;
-    --sidebar-primary-foreground: 217 11% 95%;
-    --sidebar-accent: 217 19% 13%;
-    --sidebar-accent-foreground: 217 11% 85%;
-    --sidebar-border: 217 19% 15%;
-    --sidebar-ring: 262 84% 58%;
+    --sidebar-background: 240 6% 4%;
+    --sidebar-foreground: 0 0% 80%;
+    --sidebar-primary: 0 0% 89%;
+    --sidebar-primary-foreground: 240 6% 4%;
+    --sidebar-accent: 240 4% 8%;
+    --sidebar-accent-foreground: 0 0% 85%;
+    --sidebar-border: 0 0% 13%;
+    --sidebar-ring: 0 0% 89%;
 
     /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(262 84% 58%), hsl(262 84% 70%));
+    --gradient-primary: linear-gradient(135deg, hsl(0 0% 89%), hsl(0 0% 98%));
     --gradient-danger: linear-gradient(135deg, hsl(0 84% 58%), hsl(0 84% 70%));
     --gradient-success: linear-gradient(135deg, hsl(142 76% 48%), hsl(142 76% 60%));
-    --gradient-cyber: linear-gradient(135deg, hsl(217 19% 11%), hsl(262 44% 15%));
+    --gradient-cyber: linear-gradient(135deg, hsl(217 19% 11%), hsl(215 16% 16%));
     
     /* Shadows */
-    --shadow-glow: 0 0 40px hsl(262 84% 58% / 0.3);
-    --shadow-primary: 0 10px 30px -10px hsl(262 84% 58% / 0.4);
+    --shadow-glow: 0 0 30px hsl(222 76% 45% / 0.18);
+    --shadow-primary: 0 10px 24px -12px hsl(222 76% 45% / 0.25);
     --shadow-danger: 0 10px 30px -10px hsl(0 84% 58% / 0.3);
 
     /* Animations */
@@ -92,6 +97,9 @@
     @apply bg-background text-foreground font-inter antialiased;
     font-feature-settings: "cv11", "ss01";
     font-variation-settings: "opsz" 32;
+    font-size: calc(1rem * var(--font-scale));
+    transform-origin: top left;
+    transform: scale(var(--ui-scale));
   }
 
   /* Custom scrollbar */
@@ -134,8 +142,8 @@
   }
 
   .border-glow {
-    border-color: hsl(var(--primary));
-    box-shadow: 0 0 20px hsl(var(--primary) / 0.3);
+    border-color: hsl(var(--primary) / 0.7);
+    box-shadow: 0 0 14px hsl(var(--primary) / 0.22);
   }
 
   .animate-pulse-slow {
@@ -163,8 +171,39 @@
 
   .cyber-grid {
     background-image: 
-      linear-gradient(hsl(var(--primary) / 0.1) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--primary) / 0.1) 1px, transparent 1px);
+      linear-gradient(hsl(var(--primary) / 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--primary) / 0.06) 1px, transparent 1px);
     background-size: 20px 20px;
+  }
+
+  /* Modern shimmer effect for skeletons */
+  @keyframes shimmer {
+    0% {
+      background-position: -1000px 0;
+    }
+    100% {
+      background-position: 1000px 0;
+    }
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--muted)) 0%,
+      hsl(var(--muted) / 0.5) 50%,
+      hsl(var(--muted)) 100%
+    );
+    background-size: 1000px 100%;
+    animation: shimmer 2s infinite;
+  }
+
+  /* Smooth scroll behavior */
+  .smooth-scroll {
+    scroll-behavior: smooth;
+  }
+
+  /* Better focus visible styles */
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 }

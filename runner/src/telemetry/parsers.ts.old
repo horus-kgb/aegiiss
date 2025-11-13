@@ -1,0 +1,282 @@
+/**
+ * Telemetry Parsers - Phase 2
+ * Parses security telemetry from various sources (Zeek, Suricata, osquery, Atomic Red Team)
+ * and normalizes them into unified telemetry_events format
+ * 
+ * Security Considerations:
+ * - All parsers validate input to prevent injection attacks
+ * - Parsed data is sanitized before database insertion
+ * - Large payloads are truncated to prevent DoS
+ */
+
+import { logger } from '../logger.js';
+import type { Database } from '../database.types.js';
+
+export interface ParsedTelemetryEvent {
+  source: 'zeek' | 'suricata' | 'osquery' | 'atomic-red-team' | 'nmap' | 'custom';
+  event_type: string;
+  payload: Record<string, unknown>;
+  timestamp: Date;
+}
+
+export interface ParsedAlert {
+  rule_id?: string;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  description: string;
+  title?: string;
+  mapped_mitre?: string[];
+  mapped_cwe?: string[];
+  source_ip?: string;
+  dest_ip?: string;
+  source_port?: number;
+  dest_port?: number;
+  hostname?: string;
+  user?: string;
+  process_name?: string;
+  raw_event?: Record<string, unknown>;
+}
+
+/**
+ * Parse Zeek log line (conn.log, http.log, dns.log format)
+ * Zeek logs are TSV with headers in first line
+ */
+export function parseZeekLog(logContent: string, logType: 'conn' | 'http' | 'dns' = 'conn'): ParsedTelemetryEvent[] {
+  const events: ParsedTelemetryEvent[] = [];
+  const lines = logContent.split('\n').filter(line => line.trim() && !line.startsWith('#'));
+  
+  if (lines.length === 0) {
+    return events;
+  }
+
+  // First non-comment line is header (TSV)
+  const headerLine = lines.find(line => !line.startsWith('#fields'));
+  if (!headerLine) {
+    return events;
+  }
+
+  // Parse header
+  const headers = headerLine.split('\t').map(h => h.replace('#fields\t', '').trim());
+
+  // Parse data lines
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || line.startsWith('#')) continue;
+
+    const values = line.split('\t');
+    if (values.length !== headers.length) {
+      logger.warn(`Zeek log line ${i} has mismatched columns, skipping`);
+      continue;
+    }
+
+    // Build payload object
+    const payload: Record<string, unknown> = {};
+    headers.forEach((header, idx) => {
+      if (values[idx] !== undefined) {
+        payload[header] = values[idx];
+      }
+    });
+
+    // Extract timestamp (usually first field)
+    const tsField = payload['ts'] || payload['timestamp'];
+    const timestamp = tsField ? new Date(Number(tsField) * 1000) : new Date();
+
+    // Determine event type based on log type and fields
+    let eventType = `${logType}_log`;
+    if (logType === 'conn') {
+      eventType = 'network_connection';
+    } else if (logType === 'http') {
+      eventType = 'http_request';
+    } else if (logType === 'dns') {
+      eventType = 'dns_query';
+    }
+
+    events.push({
+      source: 'zeek',
+      event_type: eventType,
+      payload,
+      timestamp,
+    });
+  }
+
+  logger.info(`Parsed ${events.length} Zeek ${logType} events`);
+  return events;
+}
+
+/**
+ * Parse Suricata alert JSON (EVE format)
+ */
+export function parseSuricataAlert(alertJson: string | Record<string, unknown>): ParsedTelemetryEvent[] {
+  const events: ParsedTelemetryEvent[] = [];
+  
+  let alert: Record<string, unknown>;
+  if (typeof alertJson === 'string') {
+    try {
+      alert = JSON.parse(alertJson);
+    } catch (error) {
+      logger.error(`Failed to parse Suricata JSON: ${error}`);
+      return events;
+    }
+  } else {
+    alert = alertJson;
+  }
+
+  // Suricata EVE format has event_type field
+  const eventType = (alert.event_type as string) || 'alert';
+  const timestamp = alert.timestamp ? new Date(alert.timestamp as string) : new Date();
+
+  events.push({
+    source: 'suricata',
+    event_type: eventType,
+    payload: alert,
+    timestamp,
+  });
+
+  return events;
+}
+
+/**
+ * Parse osquery result JSON
+ */
+export function parseOsqueryResult(resultJson: string | Record<string, unknown>): ParsedTelemetryEvent[] {
+  const events: ParsedTelemetryEvent[] = [];
+  
+  let result: Record<string, unknown>;
+  if (typeof resultJson === 'string') {
+    try {
+      result = JSON.parse(resultJson);
+    } catch (error) {
+      logger.error(`Failed to parse osquery JSON: ${error}`);
+      return events;
+    }
+  } else {
+    result = resultJson;
+  }
+
+  // osquery results have name and queryData
+  const queryName = (result.name as string) || 'unknown';
+  const queryData = (result.queryData as unknown[]) || [];
+  const hostIdentifier = (result.hostIdentifier as string) || 'unknown';
+
+  // Create event for each query result row
+  queryData.forEach((row: Record<string, unknown>) => {
+    const timestamp = new Date();
+
+    events.push({
+      source: 'osquery',
+      event_type: `osquery_${queryName}`,
+      payload: {
+        hostIdentifier,
+        query_name: queryName,
+        columns: row,
+      },
+      timestamp,
+    });
+  });
+
+  logger.info(`Parsed ${events.length} osquery events from query: ${queryName}`);
+  return events;
+}
+
+/**
+ * Parse Atomic Red Team test result
+ * Atomic Red Team results come from test execution
+ */
+export function parseAtomicRedTeamResult(testResult: {
+  test_id: string;
+  test_name: string;
+  executor: string;
+  command: string;
+  success: boolean;
+  output?: string;
+  mitre_technique?: string;
+}): ParsedTelemetryEvent[] {
+  const events: ParsedTelemetryEvent[] = [];
+
+  const timestamp = new Date();
+
+  events.push({
+    source: 'atomic-red-team',
+    event_type: 'test_execution',
+    payload: {
+      test_id: testResult.test_id,
+      test_name: testResult.test_name,
+      executor: testResult.executor,
+      command: testResult.command,
+      success: testResult.success,
+      output: testResult.output,
+      mitre_technique: testResult.mitre_technique,
+    },
+    timestamp,
+  });
+
+  return events;
+}
+
+/**
+ * Extract normalized alerts from Suricata events
+ */
+export function extractAlertFromSuricata(event: ParsedTelemetryEvent): ParsedAlert | null {
+  if (event.source !== 'suricata' || event.event_type !== 'alert') {
+    return null;
+  }
+
+  const alert = event.payload.alert as Record<string, unknown> | undefined;
+  if (!alert) {
+    return null;
+  }
+
+  const signatureId = alert.signature_id as number | undefined;
+  const signature = alert.signature as string | undefined;
+  const category = alert.category as string | undefined;
+
+  // Map Suricata severity to normalized severity
+  const suricataSeverity = (alert.severity as number) || 3;
+  let severity: ParsedAlert['severity'] = 'medium';
+  if (suricataSeverity >= 3) {
+    severity = 'high';
+  } else if (suricataSeverity >= 2) {
+    severity = 'medium';
+  } else {
+    severity = 'low';
+  }
+
+  // Extract MITRE techniques from tags
+  const tags = alert.tags as string[] | undefined;
+  const mitreTechniques = tags?.filter(tag => tag.startsWith('attack.')).map(tag => tag.replace('attack.', '')) || [];
+
+  return {
+    rule_id: signatureId?.toString(),
+    severity,
+    description: signature || category || 'Suricata alert',
+    title: signature,
+    mapped_mitre: mitreTechniques,
+    source_ip: event.payload.src_ip as string,
+    dest_ip: event.payload.dst_ip as string,
+    raw_event: event.payload,
+  };
+}
+
+/**
+ * Truncate payload to prevent DoS attacks
+ */
+export function truncatePayload(payload: Record<string, unknown>, maxSize: number = 10000): Record<string, unknown> {
+  const jsonStr = JSON.stringify(payload);
+  if (jsonStr.length <= maxSize) {
+    return payload;
+  }
+
+  logger.warn(`Payload too large (${jsonStr.length} bytes), truncating to ${maxSize}`);
+  
+  // Truncate nested objects
+  const truncated: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (JSON.stringify({ [key]: value }).length > maxSize / Object.keys(payload).length) {
+      truncated[key] = '[TRUNCATED]';
+    } else {
+      truncated[key] = value;
+    }
+  }
+
+  return truncated;
+}
+

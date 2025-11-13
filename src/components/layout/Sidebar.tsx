@@ -2,8 +2,9 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Link, useLocation } from "react-router-dom";
+import { useLabMode } from "@/hooks/useLabMode";
+import { Logo } from "@/components/Logo";
 import { 
-  Shield, 
   Target, 
   Eye, 
   Workflow, 
@@ -16,7 +17,8 @@ import {
   Database,
   AlertTriangle,
   Home,
-  ChevronDown
+  ChevronDown,
+  Shield
 } from "lucide-react";
 import { useState } from "react";
 
@@ -90,6 +92,7 @@ const navigationItems = [
 export function Sidebar({ className }: SidebarProps) {
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const location = useLocation();
+  const { isLabModeEnabled, toggleLabMode } = useLabMode();
 
   const toggleExpanded = (title: string) => {
     setExpandedItems(prev => 
@@ -111,13 +114,10 @@ export function Sidebar({ className }: SidebarProps) {
       {/* Logo Header */}
       <div className="flex h-16 items-center justify-center border-b border-sidebar-border px-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-primary">
-            <Shield className="h-6 w-6 text-primary-foreground" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-lg font-bold text-sidebar-foreground">AEGIS</span>
-            <span className="text-xs text-sidebar-foreground/60">Cyber Platform</span>
-          </div>
+          <Logo size="md" showText />
+          <span className="ml-2 text-[10px] tracking-widest text-sidebar-foreground/70 uppercase">
+            Aegis: All Blades, One Shield
+          </span>
         </div>
       </div>
 
@@ -227,16 +227,24 @@ export function Sidebar({ className }: SidebarProps) {
               <Lock className="h-4 w-4 text-warning" />
               <span className="text-sm font-medium text-sidebar-foreground">Lab Mode</span>
             </div>
-            <Badge variant="outline" className="text-xs border-warning text-warning">
-              Disabled
+            <Badge variant="outline" className={cn(
+              "text-xs",
+              isLabModeEnabled ? "border-success text-success" : "border-warning text-warning"
+            )}>
+              {isLabModeEnabled ? "Enabled" : "Disabled"}
             </Badge>
           </div>
           <p className="mt-2 text-xs text-sidebar-foreground/70">
-            Enable to access destructive tools
+            {isLabModeEnabled ? "Destructive tools are accessible" : "Enable to access destructive tools"}
           </p>
-          <Button variant="warning" size="sm" className="w-full mt-2">
+          <Button 
+            variant={isLabModeEnabled ? "destructive" : "warning"} 
+            size="sm" 
+            className="w-full mt-2"
+            onClick={toggleLabMode}
+          >
             <Zap className="h-3 w-3 mr-1" />
-            Enable Lab Mode
+            {isLabModeEnabled ? "Disable Lab Mode" : "Enable Lab Mode"}
           </Button>
         </div>
       </div>

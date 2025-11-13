@@ -1,6 +1,7 @@
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
+import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,10 @@ const Reconnaissance = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
+  const [executionDialog, setExecutionDialog] = useState<{
+    open: boolean;
+    tool: any;
+  }>({ open: false, tool: null });
 
   const reconTools = [
     {
@@ -213,6 +218,16 @@ const Reconnaissance = () => {
                   <ToolCard 
                     key={index} 
                     tool={tool} 
+                    onRun={() => {
+                      if (tool.status === "running") {
+                        setShowJobMonitor(true);
+                      } else {
+                        setExecutionDialog({ open: true, tool });
+                      }
+                    }}
+                    onConfigure={() => {
+                      setExecutionDialog({ open: true, tool });
+                    }}
                     onLaunch={() => setShowJobMonitor(true)}
                   />
                 ))}
@@ -233,6 +248,16 @@ const Reconnaissance = () => {
       {showJobMonitor && (
         <JobMonitor onClose={() => setShowJobMonitor(false)} />
       )}
+
+      {/* Tool Execution Dialog */}
+      {executionDialog.open && executionDialog.tool && (
+        <ToolExecutionDialog
+          open={executionDialog.open}
+          onOpenChange={(open) => setExecutionDialog({ open, tool: null })}
+          tool={executionDialog.tool}
+        />
+      )}
+      
     </div>
   );
 };

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, Download, Eye, Share, Calendar, Search, Filter, Plus } from "lucide-react";
+import { FileText, Download, Eye, Share, Calendar, Search, Filter, Plus, FileJson, FileSpreadsheet } from "lucide-react";
+import { toast } from "sonner";
 
 const Reports = () => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -88,6 +89,54 @@ const Reports = () => {
         {severity.charAt(0).toUpperCase() + severity.slice(1)}
       </Badge>
     );
+  };
+
+  const exportReport = (report: typeof reports[0], format: 'json' | 'csv') => {
+    try {
+      const data = {
+        title: report.title,
+        description: report.description,
+        type: report.type,
+        status: report.status,
+        createdAt: report.createdAt,
+        size: report.size,
+        findings: report.findings,
+        severity: report.severity
+      };
+
+      if (format === 'json') {
+        const jsonString = JSON.stringify(data, null, 2);
+        const blob = new Blob([jsonString], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${report.title.toLowerCase().replace(/\s+/g, '_')}.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        toast.success('Report exported as JSON');
+      } else if (format === 'csv') {
+        const csvHeaders = Object.keys(data).join(',');
+        const csvValues = Object.values(data).map(val => 
+          typeof val === 'string' && val.includes(',') ? `"${val}"` : val
+        ).join(',');
+        const csvString = `${csvHeaders}\n${csvValues}`;
+        const blob = new Blob([csvString], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${report.title.toLowerCase().replace(/\s+/g, '_')}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        toast.success('Report exported as CSV');
+      }
+    } catch (error) {
+      toast.error('Failed to export report');
+      console.error('Export error:', error);
+    }
   };
 
   const filteredReports = reports.filter(report =>
@@ -208,10 +257,32 @@ const Reports = () => {
                           <Eye className="h-4 w-4" />
                           View
                         </Button>
+                        <div className="relative group">
                         <Button size="sm" variant="ghost" className="gap-1">
                           <Download className="h-4 w-4" />
-                          Download
+                            Export
+                          </Button>
+                          <div className="absolute right-0 top-full mt-1 w-40 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 bg-popover border rounded-md shadow-lg z-10">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="w-full justify-start gap-2"
+                              onClick={() => exportReport(report, 'json')}
+                            >
+                              <FileJson className="h-4 w-4" />
+                              Export as JSON
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="w-full justify-start gap-2"
+                              onClick={() => exportReport(report, 'csv')}
+                            >
+                              <FileSpreadsheet className="h-4 w-4" />
+                              Export as CSV
                         </Button>
+                          </div>
+                        </div>
                         <Button size="sm" variant="ghost" className="gap-1">
                           <Share className="h-4 w-4" />
                           Share

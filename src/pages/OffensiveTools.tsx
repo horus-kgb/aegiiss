@@ -25,6 +25,7 @@ import {
   Play,
   Settings
 } from "lucide-react";
+import { useLabMode } from "@/hooks/useLabMode";
 
 const offensiveTools = [
   {
@@ -125,6 +126,7 @@ const OffensiveTools = () => {
     open: boolean;
     tool: any;
   }>({ open: false, tool: null });
+  
 
   const filteredTools = offensiveTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -140,6 +142,8 @@ const OffensiveTools = () => {
     { id: "exploit", name: "Exploitation", count: offensiveTools.filter(t => t.category === "exploit").length },
     { id: "post-exploit", name: "Post-Exploitation", count: offensiveTools.filter(t => t.category === "post-exploit").length },
   ];
+
+  const { isLabModeEnabled, toggleLabMode } = useLabMode();
 
   if (showJobMonitor) {
     return (
@@ -195,7 +199,7 @@ const OffensiveTools = () => {
                   <Settings className="h-4 w-4" />
                   Configure Tools
                 </Button>
-                <Button variant="premium" className="gap-2">
+                <Button variant="default" className="gap-2">
                   <Play className="h-4 w-4" />
                   Quick Scan
                 </Button>
@@ -208,13 +212,13 @@ const OffensiveTools = () => {
                 <div className="flex items-center gap-3">
                   <AlertTriangle className="h-5 w-5 text-warning" />
                   <div>
-                    <h3 className="font-semibold text-warning">Lab Mode Required</h3>
+                    <h3 className="font-semibold text-warning">Lab Mode {isLabModeEnabled ? 'Enabled' : 'Required'}</h3>
                     <p className="text-sm text-muted-foreground">
                       Some tools require Lab Mode to be enabled for safety. Only use destructive tools in authorized environments.
                     </p>
                   </div>
-                  <Button variant="warning" size="sm" className="ml-auto">
-                    Enable Lab Mode
+                  <Button variant="warning" size="sm" className="ml-auto" onClick={toggleLabMode}>
+                    {isLabModeEnabled ? 'Disable Lab Mode' : 'Enable Lab Mode'}
                   </Button>
                 </div>
               </CardContent>

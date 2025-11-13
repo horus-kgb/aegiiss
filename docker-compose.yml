@@ -1,0 +1,90 @@
+version: '3.8'
+
+# AEGIS Development Environment
+# Provides local Postgres, Redis, and Tool Runner for offline development
+#
+# Network Isolation:
+# - Tool containers run in isolated per-engagement Docker networks
+# - Networks are created dynamically by the Tool Runner
+# - No egress by default (containers cannot access external networks)
+# - Egress must be explicitly enabled by admin with dual approval
+
+services:
+  # PostgreSQL database (for local dev if not using Supabase remote)
+  postgres:
+    image: postgres:16-alpine
+    container_name: aegis-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: aegis
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for BullMQ job queue
+  redis:
+    image: redis:7-alpine
+    container_name: aegis-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Tool Runner service (API + Worker)
+  # This service orchestrates tool execution in isolated Docker containers
+  runner:
+    build:
+      context: ./runner
+      dockerfile: Dockerfile
+    container_name: aegis-runner
+    environment:
+      SUPABASE_URL: ${VITE_SUPABASE_URL:-http://localhost:54321}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-your-service-key}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      DOCKER_SOCKET_PATH: /var/run/docker.sock
+      SUPABASE_STORAGE_BUCKET: artifacts
+      WORKER_CONCURRENCY: 5
+      LOG_LEVEL: info
+      # REQUIRED: Authorization secret for HMAC signing (must be 32+ characters)
+      # Generate a secure random key: openssl rand -hex 32
+      ORG_SECRET_KEY: ${ORG_SECRET_KEY:-change-this-to-a-secure-32-character-minimum-secret-key}
+    ports:
+      - "3001:3001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - runner_logs:/app/logs
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - aegis-network
+    # Note: Tool containers are spawned dynamically and run in isolated networks
+    # per engagement. They are NOT defined here as services.
+
+volumes:
+  postgres_data:
+  redis_data:
+  runner_logs:
+
+networks:
+  # Default network for AEGIS services
+  aegis-network:
+    driver: bridge
+    # Note: Engagement-specific networks are created dynamically by the Tool Runner
+    # with names like: aegis-engagement-{engagementId}
+    # These networks are isolated and have no egress by default
+

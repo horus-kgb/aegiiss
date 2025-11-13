@@ -149,13 +149,23 @@ export function JobQueue({ onJobSelect }: JobQueueProps) {
                         View
                       </Button>
                       {job.status === "running" && (
-                        <Button variant="ghost" size="sm" onClick={(e) => e.stopPropagation()}>
+                        <Button variant="ghost" size="sm" onClick={async (e) => {
+                          e.stopPropagation();
+                          const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                          if (!runnerUrl) return;
+                          await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/pause`, { method: 'POST' });
+                        }}>
                           <Pause className="h-3 w-3 mr-1" />
                           Pause
                         </Button>
                       )}
                       {job.status === "queued" && (
-                        <Button variant="ghost" size="sm" onClick={(e) => e.stopPropagation()}>
+                        <Button variant="ghost" size="sm" onClick={async (e) => {
+                          e.stopPropagation();
+                          const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                          if (!runnerUrl) return;
+                          await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/kill`, { method: 'POST' });
+                        }}>
                           <Square className="h-3 w-3 mr-1" />
                           Cancel
                         </Button>

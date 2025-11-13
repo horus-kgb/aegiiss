@@ -41,7 +41,7 @@ const NotFound = () => {
           </div>
           
           <div className="flex flex-col gap-3 pt-4">
-            <Button variant="premium" asChild className="w-full">
+            <Button variant="default" asChild className="w-full">
               <a href="/">
                 <Home className="h-4 w-4 mr-2" />
                 Return to Command Center

@@ -84,11 +84,58 @@ export const useCreateProject = () => {
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        // Provide more helpful error messages for common issues
+        if (error.code === '23505' || error.message.includes('unique')) {
+          throw new Error('A project with this name already exists. Please use a different name.');
+        } else if (error.code === '42501' || error.message.includes('permission') || error.message.includes('policy')) {
+          throw new Error('You do not have permission to create projects. Please contact your administrator.');
+        } else if (error.code === '23503' || error.message.includes('foreign key')) {
+          throw new Error('Invalid user reference. Please log out and log back in.');
+        } else if (error.message) {
+          throw new Error(error.message);
+        }
+        throw error;
+      }
       return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+};
+
+export const useCreateEngagement = () => {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  return useMutation({
+    mutationFn: async (engagementData: Omit<Engagement, 'id' | 'created_by' | 'created_at' | 'updated_at'>) => {
+      if (!user?.id) throw new Error('User not authenticated');
+
+      const { data, error } = await supabase
+        .from('engagements')
+        .insert({
+          ...engagementData,
+          created_by: user.id,
+        })
+        .select()
+        .single();
+
+      if (error) {
+        if (error.code === '23503' || error.message.includes('foreign key')) {
+          throw new Error('The selected project is invalid. Please select a valid project.');
+        } else if (error.code === '42501' || error.message.includes('permission') || error.message.includes('policy')) {
+          throw new Error('You do not have permission to create engagements. Please contact your administrator.');
+        } else if (error.message) {
+          throw new Error(error.message);
+        }
+        throw error;
+      }
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['engagements'] });
     },
   });
 };

@@ -79,6 +79,83 @@ export const hashcatValidationSchema = z.object({
   additionalFlags: z.string().optional()
 });
 
+export const mimikatzValidationSchema = z.object({
+  command: z.string().min(1, 'Command is required'),
+  target: z.string().min(1, 'Target is required'),
+  additionalFlags: z.string().optional()
+});
+
+export const metasploitValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  exploit: z.string().min(1, 'Exploit is required'),
+  payload: z.string().optional(),
+  lhost: z.string().optional(),
+  lport: z.string().optional(),
+  additionalFlags: z.string().optional()
+});
+
+export const bloodhoundValidationSchema = z.object({
+  domain: z.string().min(1, 'Domain is required'),
+  collectionMethod: z.enum(['all', 'group', 'computer', 'user']),
+  additionalFlags: z.string().optional()
+});
+
+export const lazagneValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  module: z.string().optional(),
+  outputFormat: z.enum(['json', 'txt', 'csv']),
+  additionalFlags: z.string().optional()
+});
+
+export const nessusValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  scanType: z.enum(['basic', 'comprehensive', 'web', 'malware']),
+  additionalFlags: z.string().optional()
+});
+
+export const openvasValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  scanConfig: z.string().min(1, 'Scan configuration is required'),
+  additionalFlags: z.string().optional()
+});
+
+export const niktoValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  port: z.string().optional(),
+  additionalFlags: z.string().optional()
+});
+
+export const zapValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  scanType: z.enum(['spider', 'active', 'passive']),
+  additionalFlags: z.string().optional()
+});
+
+export const shodanValidationSchema = z.object({
+  query: z.string().min(1, 'Search query is required'),
+  filters: z.string().optional(),
+  additionalFlags: z.string().optional()
+});
+
+export const subfinderValidationSchema = z.object({
+  domain: z.string().min(1, 'Domain is required'),
+  sources: z.string().optional(),
+  additionalFlags: z.string().optional()
+});
+
+export const masscanValidationSchema = z.object({
+  target: z.string().min(1, 'Target is required'),
+  ports: z.string().min(1, 'Ports are required'),
+  rate: z.string().optional(),
+  additionalFlags: z.string().optional()
+});
+
+export const dnsreconValidationSchema = z.object({
+  domain: z.string().min(1, 'Domain is required'),
+  recordType: z.enum(['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SOA', 'all']),
+  additionalFlags: z.string().optional()
+});
+
 // Input sanitization functions
 export const sanitizeInput = (input: string): string => {
   return input
@@ -204,8 +281,23 @@ export const sanitizeCommand = (command: string): string => {
     .trim();
 };
 
-// SQL injection prevention (basic)
+/**
+ * DEPRECATED: Do not use this function for SQL injection prevention.
+ * 
+ * Supabase (PostgreSQL) uses parameterized queries by default, which is the proper
+ * way to prevent SQL injection. This function should NOT be used for sanitizing
+ * database inputs as it can break legitimate data (e.g., names like "O'Brien").
+ * 
+ * All database operations should use Supabase's parameterized query methods:
+ * - supabase.from('table').insert({ ... }) - Parameters are automatically escaped
+ * - supabase.from('table').update({ ... }).eq('id', id) - Safe parameterization
+ * - supabase.rpc('function', { param: value }) - Parameters are bound safely
+ * 
+ * @deprecated Use parameterized queries instead. This function may break legitimate data.
+ */
 export const sanitizeSqlInput = (input: string): string => {
+  // Note: This implementation is intentionally left as-is for backward compatibility
+  // but should NOT be used for new code. Always use Supabase's parameterized queries.
   return input
     .replace(/[';]/g, '') // Remove SQL injection characters (fixed regex)
     .replace(/--/g, '') // Remove SQL comments
@@ -216,6 +308,69 @@ export const sanitizeSqlInput = (input: string): string => {
     .replace(/delete/gi, '') // Remove DELETE keyword
     .replace(/drop/gi, '') // Remove DROP keyword
     .trim();
+};
+
+/**
+ * Validate password strength
+ * Returns an object with validation result and error messages
+ */
+export interface PasswordValidationResult {
+  valid: boolean;
+  errors: string[];
+  strength: 'weak' | 'medium' | 'strong';
+}
+
+export const validatePasswordStrength = (password: string): PasswordValidationResult => {
+  const errors: string[] = [];
+  let strengthScore = 0;
+
+  // Length check
+  if (password.length < 8) {
+    errors.push('Password must be at least 8 characters long');
+  } else if (password.length >= 12) {
+    strengthScore += 1;
+  }
+
+  // Character variety checks
+  if (!/[a-z]/.test(password)) {
+    errors.push('Password must contain at least one lowercase letter');
+  } else {
+    strengthScore += 1;
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    errors.push('Password must contain at least one uppercase letter');
+  } else {
+    strengthScore += 1;
+  }
+
+  if (!/[0-9]/.test(password)) {
+    errors.push('Password must contain at least one number');
+  } else {
+    strengthScore += 1;
+  }
+
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    errors.push('Password must contain at least one special character');
+  } else {
+    strengthScore += 1;
+  }
+
+  // Strength assessment
+  let strength: 'weak' | 'medium' | 'strong';
+  if (strengthScore >= 4 && password.length >= 12) {
+    strength = 'strong';
+  } else if (strengthScore >= 3) {
+    strength = 'medium';
+  } else {
+    strength = 'weak';
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    strength,
+  };
 };
 
 // XSS prevention
@@ -243,6 +398,18 @@ export const validationSchemas = {
   sqlmap: sqlmapValidationSchema,
   hydra: hydraValidationSchema,
   hashcat: hashcatValidationSchema,
+  mimikatz: mimikatzValidationSchema,
+  metasploit: metasploitValidationSchema,
+  bloodhound: bloodhoundValidationSchema,
+  lazagne: lazagneValidationSchema,
+  nessus: nessusValidationSchema,
+  openvas: openvasValidationSchema,
+  nikto: niktoValidationSchema,
+  zap: zapValidationSchema,
+  shodan: shodanValidationSchema,
+  subfinder: subfinderValidationSchema,
+  masscan: masscanValidationSchema,
+  dnsrecon: dnsreconValidationSchema,
   job: jobValidationSchema,
   project: projectValidationSchema
 };

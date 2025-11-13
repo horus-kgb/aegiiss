@@ -3,8 +3,9 @@ import { RecentActivity } from "./RecentActivity";
 import { ActiveJobs } from "./ActiveJobs";
 import { ProjectCard } from "../projects/ProjectCard";
 import { CreateProjectDialog } from "../projects/CreateProjectDialog";
-import { useJobs } from "@/hooks/useJobs";
+import { useJobs, useCreateJob } from "@/hooks/useJobs";
 import { useProjects, useEngagements } from "@/hooks/useProjects";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -29,11 +30,92 @@ import {
   Server,
   Users
 } from "lucide-react";
+import { ProgressRing } from "@/components/charts/ProgressRing";
+import { useState } from "react";
+import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 
 export function Dashboard() {
   const { data: jobs = [] } = useJobs();
   const { data: projects = [] } = useProjects();
   const { data: engagements = [] } = useEngagements();
+  const createJob = useCreateJob();
+  const { toast } = useToast();
+  const [toolDialogOpen, setToolDialogOpen] = useState(false);
+  const [selectedTool, setSelectedTool] = useState<{
+    name: string;
+    description: string;
+    icon: any;
+    category: string;
+    version: string;
+    status: string;
+  } | null>(null);
+
+  const getActiveEngagementId = () => {
+    const active = engagements.find(e => e.status === 'active');
+    return active?.id;
+  };
+
+  const openToolDialog = (toolKey: 'nmap' | 'nuclei' | 'zeek' | 'workflow') => {
+    const key = toolKey.toLowerCase();
+    const tool =
+      key === 'nmap' ? { name: 'Nmap', description: 'Network scanner', icon: Target, category: 'offensive', version: '7.x', status: 'ready' } :
+      key === 'nuclei' ? { name: 'Nuclei', description: 'Web scanner', icon: Globe, category: 'offensive', version: '3.x', status: 'ready' } :
+      key === 'zeek' ? { name: 'Zeek', description: 'Network monitoring', icon: Shield, category: 'defensive', version: '5.x', status: 'ready' } :
+      { name: 'Workflow', description: 'Automated workflow', icon: Activity, category: 'orchestration', version: '1.0', status: 'ready' };
+    setSelectedTool(tool as any);
+    setToolDialogOpen(true);
+  };
+
+  const runQuickAction = async (tool: string, target: string, name: string, parameters: Record<string, unknown> = {}) => {
+    const engagementId = getActiveEngagementId();
+    if (!engagementId) {
+      toast({
+        title: 'No Active Engagement',
+        description: 'Create an engagement and set it to Active before running tools.',
+        variant: 'destructive'
+      });
+      return;
+    }
+    try {
+      // Always ensure the job is visible in the DB first
+      await createJob.mutateAsync({
+        jobData: {
+          engagement_id: engagementId,
+          name,
+          tool,
+          category: tool === 'zeek' ? 'defensive' : 'offensive',
+          target,
+          parameters,
+          status: 'queued',
+          progress: 0,
+          started_at: null,
+          completed_at: null,
+          logs: null,
+          artifacts: [],
+        } as any,
+        options: { background: false, notifyRunner: true },
+      });
+
+      // Best-effort notify runner API; fallback already handled in hook if configured
+      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+      if (runnerUrl) {
+        try {
+          const resp = await fetch(`${runnerUrl.replace(/\/$/, '')}/api/tools/${tool.toLowerCase()}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ engagementId, target, flags: parameters['flags'] || parameters['additionalFlags'], parameters, name })
+          });
+          if (!resp.ok) {
+            // Non-fatal; job is already queued in DB
+          }
+        } catch {}
+      }
+      toast({ title: `${tool} started`, description: `${name} is queued` });
+    } catch (e) {
+      console.error(e);
+      toast({ title: 'Failed to start job', description: e instanceof Error ? e.message : 'Unknown error', variant: 'destructive' });
+    }
+  };
 
   const runningJobs = jobs.filter(job => job.status === 'running');
   const completedJobs = jobs.filter(job => job.status === 'completed');
@@ -41,21 +123,23 @@ export function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Welcome Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gradient">Welcome to Aegis</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-3xl font-bold text-gradient mb-2">Welcome to Aegis</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
             Your unified cybersecurity platform for offensive testing, defensive monitoring, and automated workflows.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <Button variant="premium" className="gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+          <Button variant="default" className="gap-2 transition-all hover:scale-105">
             <Zap className="h-4 w-4" />
-            Quick Scan
+            <span className="hidden sm:inline">Quick Scan</span>
+            <span className="sm:hidden">Scan</span>
           </Button>
-          <Button variant="outline" className="gap-2">
+          <Button variant="outline" className="gap-2 transition-all hover:scale-105">
             <BarChart3 className="h-4 w-4" />
-            Generate Report
+            <span className="hidden sm:inline">Generate Report</span>
+            <span className="sm:hidden">Report</span>
           </Button>
         </div>
       </div>
@@ -88,9 +172,9 @@ export function Dashboard() {
         />
       </div>
 
-      {/* Security Status Overview */}
-      <div className="grid gap-6 md:grid-cols-3">
-        <Card className="cyber-grid">
+      {/* Security Status Overview (removed demo content) */}
+      {/* <div className="grid gap-6 md:grid-cols-3">
+        <Card className="cyber-grid transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-glow)]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Target className="h-5 w-5 text-destructive" />
@@ -128,7 +212,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="cyber-grid">
+        <Card className="cyber-grid transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-glow)]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Shield className="h-5 w-5 text-success" />
@@ -169,7 +253,7 @@ export function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="cyber-grid">
+        <Card className="cyber-grid transition-all hover:-translate-y-0.5 hover:shadow-[var(--shadow-glow)]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Database className="h-5 w-5 text-primary" />
@@ -177,35 +261,10 @@ export function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4 text-sm">
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">CPU</span>
-                  <span>23%</span>
-                </div>
-                <Progress value={23} className="h-1" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Memory</span>
-                  <span>45%</span>
-                </div>
-                <Progress value={45} className="h-1" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Storage</span>
-                  <span>67%</span>
-                </div>
-                <Progress value={67} className="h-1" />
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Network</span>
-                  <span>12%</span>
-                </div>
-                <Progress value={12} className="h-1" />
-              </div>
+            <div className="grid grid-cols-3 gap-4 place-items-center">
+              <ProgressRing value={23} label="CPU" colorClassName="text-info" />
+              <ProgressRing value={45} label="Memory" colorClassName="text-primary" />
+              <ProgressRing value={67} label="Storage" colorClassName="text-warning" />
             </div>
             <div className="flex items-center gap-2 text-sm">
               <CheckCircle2 className="h-4 w-4 text-success" />
@@ -213,7 +272,7 @@ export function Dashboard() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </div> */}
 
       {/* Projects Section */}
       <Card>
@@ -260,7 +319,7 @@ export function Dashboard() {
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Button variant="cyber" size="lg" className="h-20 flex-col gap-2">
+            <Button variant="secondary" size="lg" className="h-20 flex-col gap-2" onClick={() => openToolDialog('nmap')}>
               <Target className="h-6 w-6" />
               <div className="text-center">
                 <div className="font-semibold">Port Scan</div>
@@ -268,7 +327,7 @@ export function Dashboard() {
               </div>
             </Button>
             
-            <Button variant="cyber" size="lg" className="h-20 flex-col gap-2">
+            <Button variant="secondary" size="lg" className="h-20 flex-col gap-2" onClick={() => openToolDialog('nuclei')}>
               <Globe className="h-6 w-6" />
               <div className="text-center">
                 <div className="font-semibold">Web Scan</div>
@@ -276,7 +335,7 @@ export function Dashboard() {
               </div>
             </Button>
             
-            <Button variant="cyber" size="lg" className="h-20 flex-col gap-2">
+            <Button variant="secondary" size="lg" className="h-20 flex-col gap-2" onClick={() => openToolDialog('zeek')}>
               <Shield className="h-6 w-6" />
               <div className="text-center">
                 <div className="font-semibold">Monitor Traffic</div>
@@ -284,7 +343,7 @@ export function Dashboard() {
               </div>
             </Button>
             
-            <Button variant="cyber" size="lg" className="h-20 flex-col gap-2">
+            <Button variant="secondary" size="lg" className="h-20 flex-col gap-2" onClick={() => openToolDialog('workflow')}>
               <Activity className="h-6 w-6" />
               <div className="text-center">
                 <div className="font-semibold">Run Workflow</div>
@@ -294,6 +353,9 @@ export function Dashboard() {
           </div>
         </CardContent>
       </Card>
+      {selectedTool && (
+        <ToolExecutionDialog open={toolDialogOpen} onOpenChange={setToolDialogOpen} tool={selectedTool as any} />
+      )}
     </div>
   );
 }

@@ -228,7 +228,7 @@ const Workflows = () => {
                   <Settings className="h-4 w-4" />
                   Workflow Builder
                 </Button>
-                <Button variant="premium" className="gap-2">
+                <Button variant="default" className="gap-2">
                   <Plus className="h-4 w-4" />
                   Create Workflow
                 </Button>
@@ -294,7 +294,7 @@ const Workflows = () => {
                           </Button>
                         )}
                         {(workflow.status === "ready" || workflow.status === "completed" || workflow.status === "failed") && (
-                          <Button variant="premium" size="sm">
+                          <Button variant="default" size="sm">
                             <Play className="h-3 w-3 mr-1" />
                             Run
                           </Button>

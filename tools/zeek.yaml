@@ -1,0 +1,27 @@
+# Zeek Network Analysis Framework Manifest
+# Passive network traffic analyzer (formerly Bro)
+# Generates structured logs from network traffic
+name: zeek
+image: zeek/zeek:latest
+command: ["/bin/sh", "-c", "zeek -C -r ${PARAMS_PCAP_FILE} -e 'redef LogAscii::use_json=T;' Log::default_writer=Log::WRITER_ASCII || true"]
+parameters:
+  - name: pcap_file
+    type: string
+    required: true
+    description: Path to PCAP file for analysis
+  - name: scripts
+    type: string
+    default: ""
+    description: Comma-separated list of Zeek scripts to load
+output:
+  - path: /out
+    type: json
+    parser: zeek
+safety:
+  destructive: false
+  requires_lab_mode: false
+  resource_limits:
+    cpus: "2.0"
+    memory: "2g"
+    timeout_seconds: 3600
+

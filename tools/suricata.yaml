@@ -1,0 +1,31 @@
+# Suricata IDS Tool Manifest
+# Network intrusion detection and prevention system
+# Runs as continuous monitoring service, not a one-off scan
+name: suricata
+image: jasonish/suricata:latest
+command: ["/bin/sh", "-c", "suricata -c /etc/suricata/suricata.yaml -i ${PARAMS_INTERFACE} -r ${PARAMS_PCAP_FILE} -l /out || true"]
+parameters:
+  - name: interface
+    type: string
+    default: "eth0"
+    description: Network interface to monitor (for live capture)
+  - name: pcap_file
+    type: string
+    default: ""
+    description: Path to PCAP file for offline analysis (if provided, interface is ignored)
+  - name: rules_file
+    type: string
+    default: ""
+    description: Custom Suricata rules file path (optional)
+output:
+  - path: /out/eve.json
+    type: json
+    parser: suricata
+safety:
+  destructive: false
+  requires_lab_mode: false
+  resource_limits:
+    cpus: "2.0"
+    memory: "2g"
+    timeout_seconds: 86400
+

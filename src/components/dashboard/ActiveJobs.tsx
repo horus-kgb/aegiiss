@@ -115,18 +115,30 @@ export function ActiveJobs() {
 
                 <div className="flex items-center justify-end gap-1 mt-3">
                   {job.status === "running" && (
-                    <Button variant="outline" size="sm">
+                    <Button variant="outline" size="sm" onClick={async () => {
+                      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                      if (!runnerUrl) return;
+                      await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/pause`, { method: 'POST' });
+                    }}>
                       <Pause className="h-3 w-3 mr-1" />
                       Pause
                     </Button>
                   )}
-                  {job.status === ("paused" as any) && (
-                    <Button variant="outline" size="sm">
+                  {job.status === "paused" && (
+                    <Button variant="outline" size="sm" onClick={async () => {
+                      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                      if (!runnerUrl) return;
+                      await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/resume`, { method: 'POST' });
+                    }}>
                       <Play className="h-3 w-3 mr-1" />
                       Resume
                     </Button>
                   )}
-                  <Button variant="outline" size="sm">
+                  <Button variant="outline" size="sm" onClick={async () => {
+                    const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                    if (!runnerUrl) return;
+                    await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/kill`, { method: 'POST' });
+                  }}>
                     <Square className="h-3 w-3 mr-1" />
                     Stop
                   </Button>
@@ -137,7 +149,7 @@ export function ActiveJobs() {
         </ScrollArea>
 
         <div className="flex items-center justify-center pt-4">
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={() => { window.location.href = '/jobs'; }}>
             View All Jobs
           </Button>
         </div>

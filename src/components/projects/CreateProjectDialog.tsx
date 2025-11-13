@@ -26,10 +26,29 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    // Validate form
+    if (!name.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "Project name is required. Please enter a project name.",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    if (name.length > 255) {
+      toast({
+        title: "Validation Error",
+        description: "Project name is too long. Please use a shorter name (max 255 characters).",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     try {
       await createProject.mutateAsync({
-        name,
-        description: description || null,
+        name: name.trim(),
+        description: description.trim() || null,
       });
       
       toast({
@@ -41,10 +60,35 @@ export function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onO
       setDescription("");
       onOpenChange(false);
     } catch (error) {
+      console.error("Project creation error:", error);
+      
+      // Extract meaningful error message
+      let errorMessage = "Failed to create project. Please try again.";
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        // Provide more helpful error messages
+        if (error.message.includes("not authenticated") || error.message.includes("authentication")) {
+          errorMessage = "You are not authenticated. Please log in and try again.";
+        } else if (error.message.includes("permission") || error.message.includes("policy")) {
+          errorMessage = "You don't have permission to create projects. Please contact your administrator.";
+        } else if (error.message.includes("unique") || error.message.includes("duplicate") || error.message.includes("already exists")) {
+          errorMessage = "A project with this name already exists. Please use a different name.";
+        } else if (error.message.includes("null") || error.message.includes("required")) {
+          errorMessage = "Project name is required. Please enter a project name.";
+        } else if (error.message.includes("network") || error.message.includes("fetch")) {
+          errorMessage = "Network error. Please check your connection and try again.";
+        } else if (error.message) {
+          // Use the error message if available
+          errorMessage = error.message;
+        }
+      }
+      
       toast({
-        title: "Error",
-        description: "Failed to create project. Please try again.",
+        title: "Error Creating Project",
+        description: errorMessage,
         variant: "destructive",
+        duration: 5000
       });
     }
   };

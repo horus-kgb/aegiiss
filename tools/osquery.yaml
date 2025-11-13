@@ -1,0 +1,26 @@
+# osquery Endpoint Security Tool Manifest
+# SQL-powered operating system instrumentation and monitoring
+name: osquery
+image: osquery/osquery:latest
+command: ["/bin/sh", "-c", "osqueryi --json --line < /out/query.sql > /out/osquery.json 2>&1 || true"]
+parameters:
+  - name: query
+    type: string
+    required: true
+    description: SQL query to execute (e.g., "SELECT * FROM processes WHERE pid > 0")
+  - name: query_file
+    type: string
+    default: ""
+    description: Path to file containing SQL query (alternative to query parameter)
+output:
+  - path: /out/osquery.json
+    type: json
+    parser: osquery
+safety:
+  destructive: false
+  requires_lab_mode: false
+  resource_limits:
+    cpus: "0.5"
+    memory: "512m"
+    timeout_seconds: 300
+

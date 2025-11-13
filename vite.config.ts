@@ -1,23 +1,36 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
-  server: {
-    host: "::",
-    port: 8080,
-    headers: {
-      'X-Frame-Options': 'DENY',
-      'X-Content-Type-Options': 'nosniff',
-      'X-XSS-Protection': '1; mode=block',
+export default defineConfig(async () => {
+  // Try to include visualizer only when ANALYZE is set and the dep is available
+  const plugins: any[] = [react()];
+  if (process.env.ANALYZE) {
+    try {
+      const mod = await import('rollup-plugin-visualizer');
+      if (mod?.visualizer) plugins.push(mod.visualizer({ open: true, gzipSize: true, brotliSize: true }));
+    } catch {
+      // visualizer not installed; ignore silently
+    }
+  }
+
+  return {
+    base: './',  // Use relative paths for Electron
+    server: {
+      host: "::",
+      port: 8080,
+      headers: {
+        'X-Frame-Options': 'DENY',
+        'X-Content-Type-Options': 'nosniff',
+        'X-XSS-Protection': '1; mode=block',
+      },
     },
-  },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+    plugins,
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "./src"),
+      },
     },
-  },
-}));
+  };
+});

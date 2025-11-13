@@ -1,0 +1,39 @@
+# Nuclei Tool Manifest
+# High-speed vulnerability scanner using community-driven templates
+name: nuclei
+image: projectdiscovery/nuclei:latest
+command: ["/bin/sh", "-c", "nuclei -target ${TARGET} -json -o /out/nuclei.json ${PARAMS_NUCLEI_FLAGS} || true"]
+parameters:
+  - name: target
+    type: string
+    required: true
+    description: Target URL, IP address, or hostname to scan
+  - name: templates
+    type: string
+    default: ""
+    description: Comma-separated list of template IDs or paths (e.g., "cves/2023,exposures")
+  - name: severity
+    type: string
+    default: ""
+    allowed: ["", "info", "low", "medium", "high", "critical"]
+    description: Filter by severity level
+  - name: tags
+    type: string
+    default: ""
+    description: Comma-separated tags (e.g., "xss,sqli")
+  - name: rate_limit
+    type: number
+    default: 150
+    description: Maximum requests per second
+output:
+  - path: /out/nuclei.json
+    type: json
+    parser: nuclei
+safety:
+  destructive: false
+  requires_lab_mode: false
+  resource_limits:
+    cpus: "1.0"
+    memory: "1g"
+    timeout_seconds: 1800
+

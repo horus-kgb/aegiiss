@@ -69,12 +69,12 @@ export function FileUpload({
   const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
   const [dragActive, setDragActive] = useState(false);
 
-  const onDrop = useCallback((acceptedFiles: File[], rejectedFiles: any[]) => {
+  const onDrop = useCallback((acceptedFiles: File[], rejectedFiles: Array<{ file: File; errors: Array<{ message: string; code?: string }> }>) => {
     if (rejectedFiles.length > 0) {
       // Handle rejected files
       const errors = rejectedFiles.map(({ file, errors }) => ({
         file,
-        errors: errors.map((e: any) => e.message).join(', ')
+        errors: errors.map((e) => e.message).join(', ')
       }));
       
       // You could show these errors to the user

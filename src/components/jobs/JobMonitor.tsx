@@ -49,32 +49,9 @@ const mockLogs = [
   "[14:32:10] Service scan Timing: About 67.00% done; ETC: 14:32 (0:00:15 remaining)"
 ];
 
-const mockArtifacts = [
-  { name: "nmap_scan.xml", size: "245 KB", type: "XML", hash: "sha256:abc123..." },
-  { name: "nmap_scan.json", size: "182 KB", type: "JSON", hash: "sha256:def456..." },
-  { name: "ports_summary.csv", size: "12 KB", type: "CSV", hash: "sha256:ghi789..." }
-];
-
-const mockFindings = [
-  {
-    id: "finding-001",
-    severity: "medium",
-    title: "SSH Service Detected",
-    description: "SSH service running on port 22 with potential weak configuration"
-  },
-  {
-    id: "finding-002", 
-    severity: "low",
-    title: "HTTP Service Detected",
-    description: "Web server running on port 80 without HTTPS redirect"
-  },
-  {
-    id: "finding-003",
-    severity: "high",
-    title: "RDP Service Exposed",
-    description: "Remote Desktop Protocol exposed on port 3389 to internet"
-  }
-];
+// Mock data will be replaced with real data from database
+const mockArtifacts: unknown[] = [];
+const mockFindings: unknown[] = [];
 
 const getSeverityBadge = (severity: string) => {
   const variants = {
@@ -97,11 +74,16 @@ export function JobMonitor({ onClose, selectedJobId }: JobMonitorProps) {
   const { data: jobs } = useJobs();
   
   const job = jobs?.find(j => j.id === selectedJob);
+  useEffect(() => {
+    if (job && (job.status === 'running' || job.status === 'queued')) {
+      setActiveTab('logs');
+    }
+  }, [job]);
   
   // Use mock data if no real job is selected
   const logs = job?.logs ? job.logs.split('\n') : mockLogs;
   const artifacts = job?.artifacts || mockArtifacts;
-  const findings = mockFindings; // TODO: Implement findings from database
+  const findings = mockFindings;
 
   return (
     <div className="space-y-6">
@@ -159,18 +141,30 @@ export function JobMonitor({ onClose, selectedJobId }: JobMonitorProps) {
               <div className="flex items-center gap-2">
                 {job.status === "running" && (
                   <>
-                    <Button variant="outline" size="sm">
+                    <Button variant="outline" size="sm" onClick={async () => {
+                      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                      if (!runnerUrl) return;
+                      await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/pause`, { method: 'POST' });
+                    }}>
                       <Pause className="h-3 w-3 mr-2" />
                       Pause
                     </Button>
-                    <Button variant="destructive" size="sm">
+                    <Button variant="destructive" size="sm" onClick={async () => {
+                      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                      if (!runnerUrl) return;
+                      await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/kill`, { method: 'POST' });
+                    }}>
                       <Square className="h-3 w-3 mr-2" />
                       Stop
                     </Button>
                   </>
                 )}
                 {job.status === "queued" && (
-                  <Button variant="destructive" size="sm">
+                  <Button variant="destructive" size="sm" onClick={async () => {
+                    const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
+                    if (!runnerUrl) return;
+                    await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/kill`, { method: 'POST' });
+                  }}>
                     <Square className="h-3 w-3 mr-2" />
                     Cancel
                   </Button>
@@ -186,7 +180,7 @@ export function JobMonitor({ onClose, selectedJobId }: JobMonitorProps) {
       )}
 
       {/* Tab Navigation */}
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)}>
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as "queue" | "logs" | "findings" | "artifacts")}>
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="queue" className="flex items-center gap-2">
             <List className="h-4 w-4" />
@@ -268,8 +262,17 @@ export function JobMonitor({ onClose, selectedJobId }: JobMonitorProps) {
         <TabsContent value="artifacts" className="mt-6">
           <Card>
             <CardContent className="p-4">
-              <div className="space-y-4">
-                {artifacts.map((artifact, index) => (
+              {artifacts.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-12">
+                  <FileText className="h-12 w-12 text-muted-foreground/40 mb-4" />
+                  <h3 className="text-lg font-semibold mb-2">No artifacts yet</h3>
+                  <p className="text-sm text-muted-foreground text-center max-w-md">
+                    Artifacts from this job will appear here once the execution completes.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {artifacts.map((artifact, index) => (
                   <div 
                     key={index}
                     className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/20 transition-colors"
@@ -277,19 +280,44 @@ export function JobMonitor({ onClose, selectedJobId }: JobMonitorProps) {
                     <div className="flex items-center gap-3">
                       <FileText className="h-4 w-4 text-muted-foreground" />
                       <div>
-                        <div className="font-medium">{artifact.name}</div>
+                        <div className="font-medium flex items-center gap-2">
+                          {artifact.url ? (
+                            <a href={artifact.url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                              {artifact.name}
+                            </a>
+                          ) : (
+                            <span>{artifact.name}</span>
+                          )}
+                          {artifact.type && (
+                            <Badge variant="outline" className="text-xs">
+                              {artifact.type.replace('application/', '')}
+                            </Badge>
+                          )}
+                        </div>
                         <div className="text-xs text-muted-foreground">
-                          {artifact.type} • {artifact.size} • {artifact.hash.substring(0, 16)}...
+                          {(artifact.type || 'file')} {artifact.size ? `• ${artifact.size}` : ''}
+                          {artifact.hash ? ` • ${String(artifact.hash).substring(0, 16)}...` : ''}
                         </div>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm">
+                    <div className="flex items-center gap-2">
+                      {artifact.url && (
+                        <Button variant="outline" size="sm" asChild>
+                          <a href={artifact.url} target="_blank" rel="noreferrer" aria-label={`Open ${artifact.name}`}>
+                            <ExternalLink className="h-3 w-3 mr-2" />
+                            Open
+                          </a>
+                        </Button>
+                      )}
+                      <Button variant="outline" size="sm" aria-label={`Download ${artifact.name}`}>
                       <Download className="h-3 w-3 mr-2" />
                       Download
                     </Button>
+                    </div>
                   </div>
                 ))}
-              </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

@@ -222,8 +222,16 @@ const DefensiveTools = () => {
                   <ToolCard 
                     key={index} 
                     tool={tool} 
-                    onRun={() => setExecutionDialog({ open: true, tool })}
-                    onConfigure={() => setExecutionDialog({ open: true, tool })}
+                    onRun={() => {
+                      if (tool.status === "running") {
+                        setShowJobMonitor(true);
+                      } else {
+                        setExecutionDialog({ open: true, tool });
+                      }
+                    }}
+                    onConfigure={() => {
+                      setExecutionDialog({ open: true, tool });
+                    }}
                     onLaunch={() => setShowJobMonitor(true)}
                   />
                 ))}

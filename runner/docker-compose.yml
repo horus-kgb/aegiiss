@@ -1,0 +1,41 @@
+version: '3.9'
+services:
+  msfrpcd:
+    image: metasploitframework/metasploit:latest
+    command: /bin/bash -lc "msfrpcd -U msf -P msf -S -a 0.0.0.0 -p 55553"
+    ports:
+      - "55553:55553"
+    restart: unless-stopped
+    networks:
+      - msfnet
+
+  runner:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ./server:/app
+    environment:
+      - RPC_HOST=msfrpcd
+      - RPC_PORT=55553
+      - RPC_USER=msf
+      - RPC_PASS=msf
+      - API_KEY=change-me
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+    command: ["bash","-lc","apt-get update && apt-get install -y nmap sqlmap curl ca-certificates && rm -rf /var/lib/apt/lists/* && \
+      curl -L -o /tmp/nuclei.tar.gz https://github.com/projectdiscovery/nuclei/releases/download/v3.3.9/nuclei_3.3.9_linux_amd64.zip || true && \
+      (cd /usr/local/bin && (command -v unzip >/dev/null 2>&1 || apt-get update && apt-get install -y unzip) && unzip -o /tmp/nuclei.tar.gz >/dev/null 2>&1 || true) && \
+      pip install fastapi uvicorn pymetasploit3 httpx && \
+      uvicorn app:app --host 0.0.0.0 --port 8787"]
+    ports:
+      - "8787:8787"
+    depends_on:
+      - msfrpcd
+    networks:
+      - msfnet
+
+networks:
+  msfnet:
+    driver: bridge
+
+
