@@ -2,6 +2,7 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,12 +12,30 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Settings as SettingsIcon, User, Shield, Bell, Key, Database, Globe } from "lucide-react";
 import { useUiSettings } from "@/state/uiSettings";
-import { useProfile } from "@/hooks/useProfile";
+import { useProfile, useUpdateProfile } from "@/hooks/useProfile";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useToast } from "@/hooks/use-toast";
 
 const Settings = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const { data: profile } = useProfile();
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
+  const { data: profile, isLoading: profileLoading } = useProfile();
   const { uiScale, fontScale, setUiScale, setFontScale, applyToDocument } = useUiSettings();
+  const updateProfile = useUpdateProfile();
+  const { toast } = useToast();
+  
+  const isAdmin = profile?.role === 'admin';
+  
+  // Profile form state
+  const [displayName, setDisplayName] = useState(profile?.display_name || '');
+  const [avatarUrl, setAvatarUrl] = useState(profile?.avatar_url || '');
+  
+  // Update form state when profile loads
+  useEffect(() => {
+    if (profile) {
+      setDisplayName(profile.display_name || '');
+      setAvatarUrl(profile.avatar_url || '');
+    }
+  }, [profile]);
 
   useEffect(() => {
     applyToDocument();
@@ -24,7 +43,7 @@ const Settings = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -32,9 +51,16 @@ const Settings = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">
@@ -49,12 +75,15 @@ const Settings = () => {
             </div>
 
             <Tabs defaultValue="profile" className="space-y-6">
-              <TabsList className="grid w-full grid-cols-6">
+              <TabsList className={cn(
+                "grid w-full",
+                isAdmin ? "grid-cols-6" : "grid-cols-4"
+              )}>
                 <TabsTrigger value="profile">Profile</TabsTrigger>
                 <TabsTrigger value="security">Security</TabsTrigger>
                 <TabsTrigger value="notifications">Notifications</TabsTrigger>
-                <TabsTrigger value="api">API Keys</TabsTrigger>
-                <TabsTrigger value="database">Database</TabsTrigger>
+                {isAdmin && <TabsTrigger value="api">API Keys</TabsTrigger>}
+                {isAdmin && <TabsTrigger value="database">Database</TabsTrigger>}
                 <TabsTrigger value="general">General</TabsTrigger>
               </TabsList>
 
@@ -76,7 +105,8 @@ const Settings = () => {
                         <Label htmlFor="displayName">Display Name</Label>
                         <Input 
                           id="displayName" 
-                          defaultValue={profile?.display_name || ""} 
+                          value={displayName}
+                          onChange={(e) => setDisplayName(e.target.value)}
                           placeholder="Your display name" 
                         />
                       </div>
@@ -92,11 +122,34 @@ const Settings = () => {
                       <Label htmlFor="avatar">Avatar URL</Label>
                       <Input 
                         id="avatar" 
-                        defaultValue={profile?.avatar_url || ""} 
+                        value={avatarUrl}
+                        onChange={(e) => setAvatarUrl(e.target.value)}
                         placeholder="https://example.com/avatar.jpg" 
                       />
                     </div>
-                    <Button>Save Changes</Button>
+                    <Button 
+                      onClick={async () => {
+                        try {
+                          await updateProfile.mutateAsync({
+                            display_name: displayName || null,
+                            avatar_url: avatarUrl || null,
+                          });
+                          toast({
+                            title: "Profile Updated",
+                            description: "Your profile has been updated successfully.",
+                          });
+                        } catch (error) {
+                          toast({
+                            title: "Update Failed",
+                            description: error instanceof Error ? error.message : "Failed to update profile.",
+                            variant: "destructive",
+                          });
+                        }
+                      }}
+                      disabled={updateProfile.isPending}
+                    >
+                      {updateProfile.isPending ? "Saving..." : "Save Changes"}
+                    </Button>
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -209,73 +262,77 @@ const Settings = () => {
                 </Card>
               </TabsContent>
 
-              {/* API Keys */}
-              <TabsContent value="api">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Key className="h-5 w-5" />
-                      API Keys
-                    </CardTitle>
-                    <CardDescription>
-                      Manage API keys for integrations and external access.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="flex items-center justify-between p-4 border rounded-lg">
-                      <div>
-                        <div className="font-medium">Personal Access Token</div>
-                        <div className="text-sm text-muted-foreground">Created 2 days ago</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="success">Active</Badge>
-                        <Button variant="outline" size="sm">Revoke</Button>
-                      </div>
-                    </div>
-                    <Button>Generate New Token</Button>
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {/* Database */}
-              <TabsContent value="database">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Database className="h-5 w-5" />
-                      Database Settings
-                    </CardTitle>
-                    <CardDescription>
-                      Configure database connections and backup settings.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label>Connection Status</Label>
+              {/* API Keys - Admin Only */}
+              {isAdmin && (
+                <TabsContent value="api">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Key className="h-5 w-5" />
+                        API Keys
+                      </CardTitle>
+                      <CardDescription>
+                        Manage API keys for integrations and external access.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="flex items-center justify-between p-4 border rounded-lg">
+                        <div>
+                          <div className="font-medium">Personal Access Token</div>
+                          <div className="text-sm text-muted-foreground">Created 2 days ago</div>
+                        </div>
                         <div className="flex items-center gap-2">
-                          <div className="h-2 w-2 rounded-full bg-success"></div>
-                          <span className="text-sm">Connected</span>
+                          <Badge variant="secondary" className="bg-success/10 text-success border-success/20">Active</Badge>
+                          <Button variant="outline" size="sm">Revoke</Button>
                         </div>
                       </div>
-                      <div className="space-y-2">
-                        <Label>Last Backup</Label>
-                        <div className="text-sm text-muted-foreground">2 hours ago</div>
+                      <Button>Generate New Token</Button>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              )}
+
+              {/* Database - Admin Only */}
+              {isAdmin && (
+                <TabsContent value="database">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <Database className="h-5 w-5" />
+                        Database Settings
+                      </CardTitle>
+                      <CardDescription>
+                        Configure database connections and backup settings.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Connection Status</Label>
+                          <div className="flex items-center gap-2">
+                            <div className="h-2 w-2 rounded-full bg-success"></div>
+                            <span className="text-sm">Connected</span>
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Last Backup</Label>
+                          <div className="text-sm text-muted-foreground">2 hours ago</div>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Label htmlFor="autoBackup">Automatic Backups</Label>
-                        <p className="text-sm text-muted-foreground">
-                          Create daily backups of your data
-                        </p>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <Label htmlFor="autoBackup">Automatic Backups</Label>
+                          <p className="text-sm text-muted-foreground">
+                            Create daily backups of your data
+                          </p>
+                        </div>
+                        <Switch id="autoBackup" defaultChecked />
                       </div>
-                      <Switch id="autoBackup" defaultChecked />
-                    </div>
-                    <Button variant="outline">Create Manual Backup</Button>
-                  </CardContent>
-                </Card>
-              </TabsContent>
+                      <Button variant="outline">Create Manual Backup</Button>
+                    </CardContent>
+                  </Card>
+                </TabsContent>
+              )}
 
               {/* General */}
               <TabsContent value="general">

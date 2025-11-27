@@ -11,8 +11,12 @@ import {
   Settings,
   User,
   LogOut,
-  Menu
+  Menu,
+  CheckCircle2,
+  Loader2,
+  WifiOff
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,6 +28,10 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useProfile } from "@/hooks/useProfile";
 import { useNavigate } from "react-router-dom";
+import { useNotifications } from "@/hooks/useNotifications";
+import { formatDistanceToNow } from "date-fns";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { useRunnerHealth } from "@/hooks/useRunnerHealth";
 
 interface HeaderProps {
   onMenuToggle?: () => void;
@@ -33,6 +41,45 @@ export function Header({ onMenuToggle }: HeaderProps) {
   const { user, signOut } = useAuth();
   const { data: profile } = useProfile();
   const navigate = useNavigate();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
+  const { snapshot: runnerHealth, isLoading: runnerHealthLoading, isError: runnerHealthError, runnerConfigured } = useRunnerHealth();
+
+  type RunnerDisplayStatus = 'ok' | 'degraded' | 'down' | 'checking' | 'not-configured' | 'unknown';
+  const runnerStatusMeta: Record<RunnerDisplayStatus, { label: string; className: string; icon: LucideIcon }> = {
+    ok: { label: 'Operational', className: 'border-success/40 text-success bg-success/10', icon: CheckCircle2 },
+    degraded: { label: 'Degraded', className: 'border-warning/40 text-warning bg-warning/10', icon: AlertTriangle },
+    down: { label: 'Unavailable', className: 'border-destructive/40 text-destructive bg-destructive/10', icon: WifiOff },
+    checking: { label: 'Checking', className: 'border-border/60 text-muted-foreground bg-muted/30', icon: Loader2 },
+    'not-configured': { label: 'Not Configured', className: 'border-border/60 text-muted-foreground bg-muted/20', icon: WifiOff },
+    unknown: { label: 'Unknown', className: 'border-border/60 text-muted-foreground bg-muted/20', icon: AlertTriangle },
+  };
+
+  const getRunnerStatus = (): RunnerDisplayStatus => {
+    if (!runnerConfigured) return 'not-configured';
+    if (runnerHealthLoading && !runnerHealth) return 'checking';
+    if (runnerHealthError) return 'down';
+    if (runnerHealth?.status) return runnerHealth.status;
+    return 'unknown';
+  };
+
+  const runnerStatus = getRunnerStatus();
+  const RunnerStatusIcon = runnerStatusMeta[runnerStatus].icon;
+  const degradedComponent = runnerHealth
+    ? (['redis', 'docker', 'supabase'] as const).find((key) => runnerHealth[key].status !== 'ok')
+    : undefined;
+  const degradedLabel = degradedComponent
+    ? `${degradedComponent.charAt(0).toUpperCase()}${degradedComponent.slice(1)}`
+    : null;
+  const runnerLabel =
+    runnerStatus === 'degraded' && degradedLabel
+      ? `Degraded (${degradedLabel})`
+      : runnerStatusMeta[runnerStatus].label;
+  const queueSummary = runnerHealth?.queue
+    ? `Q:${runnerHealth.queue.waiting ?? 0}/${runnerHealth.queue.active ?? 0}`
+    : undefined;
+  const runnerTooltip = runnerHealth
+    ? `Redis: ${runnerHealth.redis.status}, Docker: ${runnerHealth.docker.status}, Supabase: ${runnerHealth.supabase.status}`
+    : undefined;
 
   const handleSignOut = async () => {
     await signOut();
@@ -45,6 +92,15 @@ export function Header({ onMenuToggle }: HeaderProps) {
         <div className="container px-6 py-1 flex items-center gap-3">
           <Badge variant="outline" className="h-5 px-2">Env: {envLabel}</Badge>
           <Badge variant="outline" className="h-5 px-2 capitalize">Role: {profile?.role || 'viewer'}</Badge>
+          <Badge 
+            variant="outline" 
+            title={runnerTooltip}
+            className={`h-5 px-2 flex items-center gap-1 ${runnerStatusMeta[runnerStatus].className}`}
+          >
+            <RunnerStatusIcon className={`h-3.5 w-3.5 ${runnerStatus === 'checking' ? 'animate-spin' : ''}`} />
+            <span className="text-[11px] font-medium">Runner: {runnerLabel}</span>
+            {queueSummary && <span className="text-[10px] text-muted-foreground/80">{queueSummary}</span>}
+          </Badge>
         </div>
       </div>
       <div className="container flex h-16 items-center justify-between px-6">
@@ -121,49 +177,115 @@ export function Header({ onMenuToggle }: HeaderProps) {
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="relative" aria-label="Open notifications">
                 <Bell className="h-4 w-4" />
-                <Badge 
-                  variant="destructive" 
-                  className="absolute -right-1 -top-1 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs"
-                >
-                  3
-                </Badge>
+                {unreadCount > 0 && (
+                  <Badge 
+                    variant="destructive" 
+                    className="absolute -right-1 -top-1 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs"
+                  >
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </Badge>
+                )}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80">
-              <DropdownMenuLabel className="flex items-center justify-between">
-                Notifications
-                <Badge variant="secondary" className="text-xs">
-                  3 new
-                </Badge>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              
-              <DropdownMenuItem className="flex items-start gap-3 p-3">
-                <div className="h-2 w-2 rounded-full bg-destructive mt-2"></div>
-                <div className="flex-1">
-                  <div className="text-sm font-medium">Critical vulnerability detected</div>
-                  <div className="text-xs text-muted-foreground">SQLi in web app - requires immediate attention</div>
-                  <div className="text-xs text-muted-foreground mt-1">2 minutes ago</div>
-                </div>
-              </DropdownMenuItem>
-              
-              <DropdownMenuItem className="flex items-start gap-3 p-3">
-                <div className="h-2 w-2 rounded-full bg-warning mt-2"></div>
-                <div className="flex-1">
-                  <div className="text-sm font-medium">Nmap scan completed</div>
-                  <div className="text-xs text-muted-foreground">Found 15 open ports on target network</div>
-                  <div className="text-xs text-muted-foreground mt-1">5 minutes ago</div>
-                </div>
-              </DropdownMenuItem>
-              
-              <DropdownMenuItem className="flex items-start gap-3 p-3">
-                <div className="h-2 w-2 rounded-full bg-info mt-2"></div>
-                <div className="flex-1">
-                  <div className="text-sm font-medium">Workflow approval needed</div>
-                  <div className="text-xs text-muted-foreground">Web recon workflow requires authorization</div>
-                  <div className="text-xs text-muted-foreground mt-1">15 minutes ago</div>
-                </div>
-              </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="w-96 p-0">
+              <div className="flex items-center justify-between px-4 py-3 border-b">
+                <DropdownMenuLabel className="p-0 flex items-center gap-2">
+                  Notifications
+                  {unreadCount > 0 && (
+                    <Badge variant="secondary" className="text-xs">
+                      {unreadCount} new
+                    </Badge>
+                  )}
+                </DropdownMenuLabel>
+                {unreadCount > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      markAllAsRead();
+                    }}
+                  >
+                    Mark all read
+                  </Button>
+                )}
+              </div>
+              <DropdownMenuSeparator className="m-0" />
+              <ScrollArea className="h-[400px]">
+                {notifications.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 px-4">
+                    <Bell className="h-12 w-12 text-muted-foreground/40 mb-3" />
+                    <p className="text-sm font-medium text-muted-foreground mb-1">No notifications</p>
+                    <p className="text-xs text-muted-foreground text-center">
+                      You'll see notifications here when jobs complete or findings are detected.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="py-1">
+                    {notifications.map((notification) => {
+                      const severityColors = {
+                        error: 'bg-destructive',
+                        warning: 'bg-warning',
+                        success: 'bg-success',
+                        info: 'bg-info',
+                      };
+                      const severityColor = severityColors[notification.severity] || 'bg-muted';
+
+                      return (
+                        <DropdownMenuItem
+                          key={notification.id}
+                          className={`
+                            flex items-start gap-3 p-3 cursor-pointer
+                            ${!notification.read ? 'bg-muted/50' : ''}
+                            hover:bg-muted
+                          `}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            markAsRead(notification.id);
+                            if (notification.actionUrl) {
+                              navigate(notification.actionUrl);
+                            }
+                          }}
+                        >
+                          <div className={`h-2 w-2 rounded-full ${severityColor} mt-2 shrink-0 ${notification.read ? 'opacity-50' : ''}`}></div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-2 mb-1">
+                              <div className={`text-sm font-medium ${notification.read ? 'text-muted-foreground' : ''}`}>
+                                {notification.title}
+                              </div>
+                              {!notification.read && (
+                                <div className="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5"></div>
+                              )}
+                            </div>
+                            <div className={`text-xs ${notification.read ? 'text-muted-foreground/80' : 'text-muted-foreground'} mb-1`}>
+                              {notification.message}
+                            </div>
+                            <div className="text-xs text-muted-foreground/60">
+                              {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
+                            </div>
+                          </div>
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  </div>
+                )}
+              </ScrollArea>
+              {notifications.length > 0 && (
+                <>
+                  <DropdownMenuSeparator className="m-0" />
+                  <div className="px-4 py-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full text-xs"
+                      onClick={() => navigate('/jobs')}
+                    >
+                      View All Jobs
+                    </Button>
+                  </div>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 

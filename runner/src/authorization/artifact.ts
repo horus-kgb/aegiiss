@@ -316,7 +316,7 @@ export async function createAuthorizationArtifact(
       allowed_time_window_end: timeWindowEnd.toISOString(),
       allowed_tools: allowedTools,
       consent_file_path: consentFilePath,
-    })
+    } as any)
     .select('id')
     .single();
 
@@ -324,7 +324,12 @@ export async function createAuthorizationArtifact(
     throw new Error(`Failed to create authorization artifact: ${error?.message || 'Unknown error'}`);
   }
 
-  logger.info(`Created authorization artifact ${data.id} for engagement ${engagementId}`);
-  return data.id;
+  const artifactId = (data as any)?.id;
+  if (!artifactId) {
+    throw new Error('Failed to get authorization artifact ID');
+  }
+
+  logger.info(`Created authorization artifact ${artifactId} for engagement ${engagementId}`);
+  return artifactId;
 }
 

@@ -74,8 +74,8 @@ export function Logo({
 export function AuthLogo({ className }: { className?: string }) {
   return (
     <div className={cn('flex items-center justify-center', className)}>
-      <div className="flex items-center gap-3">
-        <img src="/logo.png" alt="AEGIS" className="h-10 w-10 object-contain" />
+      <div className="flex items-center gap-4">
+        <img src="/logo.png" alt="AEGIS" className="h-24 w-24 object-contain" />
       </div>
     </div>
   );

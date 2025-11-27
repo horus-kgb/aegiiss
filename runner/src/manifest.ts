@@ -73,31 +73,44 @@ export function renderCommand(
   command: string[],
   parameters: Record<string, unknown>
 ): string[] {
-  return command.map(template => {
+  const rendered = command.map(template => {
     // Replace {{params.name}} with parameter values
-    let rendered = template;
+    let result = template;
     for (const [key, value] of Object.entries(parameters)) {
       const placeholder = `{{params.${key}}}`;
       const placeholderAlt = `{{${key}}}`;
       
-      if (rendered.includes(placeholder)) {
-        rendered = rendered.replace(new RegExp(placeholder, 'g'), String(value));
+      if (result.includes(placeholder)) {
+        const replacement = value !== undefined && value !== null ? String(value) : '';
+        result = result.replace(new RegExp(placeholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), replacement);
       }
-      if (rendered.includes(placeholderAlt)) {
-        rendered = rendered.replace(new RegExp(placeholderAlt, 'g'), String(value));
+      if (result.includes(placeholderAlt)) {
+        const replacement = value !== undefined && value !== null ? String(value) : '';
+        result = result.replace(new RegExp(placeholderAlt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), replacement);
       }
     }
     
-    // Handle flags parameter (array of flags)
-    if (parameters.flags && Array.isArray(parameters.flags)) {
+    // Handle flags parameter (array of flags or string)
+    if (parameters.flags) {
       const flagsPlaceholder = '{{params.flags}}';
-      if (rendered.includes(flagsPlaceholder)) {
-        rendered = rendered.replace(flagsPlaceholder, parameters.flags.join(' '));
+      if (result.includes(flagsPlaceholder)) {
+        let flagsValue = '';
+        if (Array.isArray(parameters.flags)) {
+          flagsValue = parameters.flags.join(' ');
+        } else {
+          flagsValue = String(parameters.flags);
+        }
+        result = result.replace(new RegExp(flagsPlaceholder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), flagsValue);
       }
     }
     
-    return rendered;
+    return result;
   });
+  
+  // Filter out empty strings and trim whitespace
+  return rendered
+    .map(cmd => cmd.trim())
+    .filter(cmd => cmd.length > 0);
 }
 
 /**

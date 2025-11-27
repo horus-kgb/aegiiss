@@ -42,8 +42,11 @@ const envSchema = z.object({
   
   // Runner configuration
   RUNNER_API_KEY: z.string().optional(),
+  RUNNER_PORT: z.union([z.string().transform(Number), z.number()]).transform(Number).default(3001),
+  RUNNER_ALLOWED_ORIGINS: z.string().default('*'),
   WORKER_CONCURRENCY: z.union([z.string().transform(Number), z.number()]).transform(Number).default(5),
   JOB_TIMEOUT_MS: z.union([z.string().transform(Number), z.number()]).transform(Number).default(900000), // 15 minutes default
+  JOB_MAX_ATTEMPTS: z.union([z.string().transform(Number), z.number()]).transform(Number).default(3),
   
   // Authorization secret for HMAC signing (required for authorization artifacts)
   ORG_SECRET_KEY: z.string().min(32, 'Secret key must be at least 32 characters for security'),
@@ -114,8 +117,19 @@ export const getRedisConfig = () => ({
 });
 export const getDockerSocketPath = () => getConfig().DOCKER_SOCKET_PATH;
 export const getStorageBucket = () => getConfig().SUPABASE_STORAGE_BUCKET;
+export const getRunnerPort = () => getConfig().RUNNER_PORT;
+export const getRunnerAllowedOrigins = () => getConfig().RUNNER_ALLOWED_ORIGINS;
 export const getWorkerConcurrency = () => getConfig().WORKER_CONCURRENCY;
 export const getJobTimeout = () => getConfig().JOB_TIMEOUT_MS;
+export const getJobMaxAttempts = () => getConfig().JOB_MAX_ATTEMPTS;
 export const getLogLevel = () => getConfig().LOG_LEVEL;
 export const getOrgSecretKey = () => getConfig().ORG_SECRET_KEY;
+
+
+
+
+
+
+
+
 

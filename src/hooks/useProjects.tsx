@@ -86,7 +86,15 @@ export const useCreateProject = () => {
 
       if (error) {
         // Provide more helpful error messages for common issues
-        if (error.code === '23505' || error.message.includes('unique')) {
+        if (error.code === 'PGRST116' || error.message.includes('schema cache') || error.message.includes('could not find table')) {
+          throw new Error(
+            'Database schema cache is out of sync. Please:\n' +
+            '1. Verify the "projects" table exists in Supabase Table Editor\n' +
+            '2. Wait 2-3 minutes for cache to refresh\n' +
+            '3. Clear browser cache and refresh the page\n' +
+            '4. If still failing, check FIX_SCHEMA_CACHE.md for detailed steps'
+          );
+        } else if (error.code === '23505' || error.message.includes('unique')) {
           throw new Error('A project with this name already exists. Please use a different name.');
         } else if (error.code === '42501' || error.message.includes('permission') || error.message.includes('policy')) {
           throw new Error('You do not have permission to create projects. Please contact your administrator.');

@@ -20,6 +20,10 @@ import crypto from 'crypto';
 // Initialize Docker client
 const docker = new Docker({ socketPath: getDockerSocketPath() });
 
+export async function pingDocker(): Promise<void> {
+  await docker.ping();
+}
+
 /**
  * Network isolation configuration
  */
@@ -121,6 +125,30 @@ async function createOutputVolume(): Promise<string> {
 }
 
 /**
+ * Write params.json into the shared output volume so runner entrypoints
+ * can read full parameter sets safely from disk.
+ */
+async function writeParamsJsonToVolume(volumeName: string, paramsJson: string): Promise<void> {
+  try {
+    const encodedParams = Buffer.from(paramsJson, 'utf-8').toString('base64');
+    const helperContainer = await docker.createContainer({
+      Image: 'alpine:latest',
+      Cmd: ['sh', '-c', `echo "${encodedParams}" | base64 -d > /out/params.json`],
+      HostConfig: {
+        Binds: [`${volumeName}:/out:rw`],
+        NetworkMode: 'none',
+        AutoRemove: true,
+      },
+    });
+
+    await helperContainer.start();
+    await helperContainer.wait();
+  } catch (error) {
+    logger.warn(`Failed to write params.json to volume ${volumeName}: ${error}`);
+  }
+}
+
+/**
  * Remove temporary volume after job completion
  */
 async function removeVolume(volumeName: string): Promise<void> {
@@ -167,20 +195,64 @@ export async function executeContainer(
       target: context.target,
     });
 
+    await writeParamsJsonToVolume(volumeName, paramsJson);
+
     // Resource limits from manifest or defaults
     const resources = manifest.safety.resource_limits || {};
     const cpus = resources.cpus || '0.5';
     const memory = resources.memory || '512m';
     const timeout = resources.timeout_seconds || 900; // 15 minutes default
 
+    // Render command with parameter substitution
+    // Combine context.parameters with target for substitution
+    const allParams = {
+      ...context.parameters,
+      target: context.target,
+    };
+    
+    // For nmap, build flags from individual parameters if flags not provided
+    // Note: The manifest command uses {{params.flags}} which will be replaced as a single string
+    // We need to split it properly in the command array
+    if (context.toolName.toLowerCase() === 'nmap' && !allParams.flags) {
+      const flags: string[] = [];
+      if (allParams.scan_type) flags.push(String(allParams.scan_type));
+      if (allParams.timing) flags.push(`-${String(allParams.timing)}`);
+      if (allParams.ports) flags.push('-p', String(allParams.ports));
+      if (allParams.additionalFlags) {
+        const additional = String(allParams.additionalFlags).trim();
+        if (additional) flags.push(...additional.split(/\s+/).filter(f => f.length > 0));
+      }
+      allParams.flags = flags.join(' ');
+    }
+    
+    const renderedCommand = renderCommand(manifest.command, allParams);
+    
+    // For commands with flags placeholder, split flags into separate arguments
+    // This handles cases where flags is a space-separated string that should be split
+    const finalCommand: string[] = [];
+    for (const arg of renderedCommand) {
+      // If this argument contains multiple space-separated flags (common after substitution),
+      // split it into separate arguments, but only if it looks like flags (starts with -)
+      if (arg.includes(' ') && arg.trim().startsWith('-')) {
+        finalCommand.push(...arg.split(/\s+/).filter(a => a.length > 0));
+      } else {
+        finalCommand.push(arg);
+      }
+    }
+
     // Container configuration with enhanced security
+    const paramEnvVars = Object.entries(allParams).map(([key, value]) => {
+      return `PARAM_${key.toUpperCase()}=${formatParamEnvValue(value)}`;
+    });
+
     const containerConfig: Docker.ContainerCreateOptions = {
       Image: manifest.image,
-      Cmd: manifest.command,
+      Cmd: finalCommand,
       Env: [
         // Minimal env vars - parameters come from params.json file
         `TARGET=${context.target}`,
         `PARAMS_FILE=/out/params.json`,
+        ...paramEnvVars,
       ],
       HostConfig: {
         Binds: [
@@ -219,7 +291,8 @@ export async function executeContainer(
       image: manifest.image,
       network: networkName,
       allowEgress,
-      command: manifest.command.join(' '),
+      command: finalCommand.join(' '),
+      parameters: allParams,
     });
 
     // Write parameters JSON to volume before container start
@@ -233,6 +306,7 @@ export async function executeContainer(
     // Set timeout
     const timeoutId = setTimeout(async () => {
       logger.warn(`Job ${context.jobId} timed out after ${timeout}s, killing container`);
+      await onLog(`[ERROR] ${manifest.name} exceeded ${timeout} seconds and will be terminated.`).catch(() => {});
       try {
         await container?.kill();
       } catch (error) {
@@ -248,17 +322,46 @@ export async function executeContainer(
     });
 
     await container.start();
+    
+    // Send initial status message
+    await onLog('[AEGIS] Container started. Beginning scan...').catch(() => {});
+    await onLog(`[AEGIS] Command: ${finalCommand.join(' ')}`).catch(() => {});
 
     // Stream logs line by line
+    let lastLogTime = Date.now();
+    let logCount = 0;
+    
     stream.on('data', (chunk: Buffer) => {
       const lines = chunk.toString('utf-8').split('\n').filter(line => line.trim());
       lines.forEach(line => {
-        onLog(line).catch(err => logger.error(`Failed to save log: ${err}`));
+        lastLogTime = Date.now();
+        logCount++;
+        // Add scanning status prefix for better visibility
+        const statusLine = line.includes('scanning') || line.includes('Scanning') || line.includes('scan')
+          ? `[SCANNING] ${line}`
+          : line;
+        onLog(statusLine).catch(err => logger.error(`Failed to save log: ${err}`));
       });
     });
 
+    const containerStartTime = Date.now();
+    
+    // Heartbeat: Send periodic updates even if no logs
+    const heartbeatInterval = setInterval(async () => {
+      const timeSinceLastLog = Date.now() - lastLogTime;
+      const elapsed = Date.now() - containerStartTime;
+      // If no logs for 10 seconds, send heartbeat
+      if (timeSinceLastLog > 10000 && logCount === 0) {
+        await onLog(`[AEGIS] Container is running... (${Math.floor(elapsed / 1000)}s elapsed)`).catch(() => {});
+      } else if (timeSinceLastLog > 30000) {
+        // If no logs for 30 seconds, send warning
+        await onLog(`[AEGIS] No output for ${Math.floor(timeSinceLastLog / 1000)}s. Container may be processing... (${Math.floor(elapsed / 1000)}s total)`).catch(() => {});
+      }
+    }, 5000); // Every 5 seconds
+
     // Wait for container to finish
     const exitCode = await waitForContainer(container, timeout * 1000);
+    clearInterval(heartbeatInterval);
     clearTimeout(timeoutId);
 
     // Extract artifacts from volume
@@ -299,23 +402,29 @@ export async function executeContainer(
 async function waitForContainer(container: Docker.Container, timeoutMs: number): Promise<number> {
   return new Promise((resolve, reject) => {
     const startTime = Date.now();
+    let lastLog = Date.now();
 
     const checkStatus = async () => {
       try {
         const data = await container.inspect();
+        const elapsed = Date.now() - startTime;
         
         if (!data.State.Running && data.State.Status === 'exited') {
           resolve(data.State.ExitCode || 0);
           return;
         }
 
-        if (Date.now() - startTime > timeoutMs) {
+        if (elapsed > timeoutMs) {
           await container.kill();
-          reject(new Error('Container execution timed out'));
+          reject(new Error(`Container execution timed out after ${Math.floor(elapsed / 1000)}s`));
           return;
         }
 
-        // Check again in 500ms
+        if (Date.now() - lastLog >= 10000 && data.State.Running) {
+          logger.debug(`Container still running after ${Math.floor(elapsed / 1000)}s`);
+          lastLog = Date.now();
+        }
+
         setTimeout(checkStatus, 500);
       } catch (error) {
         reject(error);
@@ -416,6 +525,34 @@ export async function readFileFromVolume(
   filePath: string
 ): Promise<Buffer> {
   try {
+    // First check if file exists
+    const checkContainer = await docker.createContainer({
+      Image: 'alpine:latest',
+      Cmd: ['test', '-f', filePath, '&&', 'echo', 'EXISTS', '||', 'echo', 'NOT_FOUND'],
+      HostConfig: {
+        Binds: [`${volumeName}:/out:ro`],
+        NetworkMode: 'none',
+        AutoRemove: true,
+      },
+    });
+
+    await checkContainer.start();
+    const checkStream = await checkContainer.logs({ stdout: true, stderr: true });
+    const checkOutput = await new Promise<string>((resolve) => {
+      let output = '';
+      checkStream.on('data', (chunk: Buffer) => {
+        output += chunk.toString();
+      });
+      checkStream.on('end', () => resolve(output));
+      setTimeout(() => resolve(output), 2000);
+    });
+    await checkContainer.wait();
+
+    if (!checkOutput.includes('EXISTS')) {
+      throw new Error(`File not found in volume: ${filePath}. Check output: ${checkOutput}`);
+    }
+
+    // Now read the file
     const helperContainer = await docker.createContainer({
       Image: 'alpine:latest',
       Cmd: ['cat', filePath],
@@ -427,19 +564,36 @@ export async function readFileFromVolume(
     });
 
     await helperContainer.start();
-    const stream = await helperContainer.logs({ stdout: true, stderr: false });
+    const stream = await helperContainer.logs({ stdout: true, stderr: true });
     
     const chunks: Buffer[] = [];
+    let stderrOutput = '';
+    
     return new Promise((resolve, reject) => {
-      stream.on('data', (chunk: Buffer) => chunks.push(chunk));
-      stream.on('end', () => resolve(Buffer.concat(chunks)));
+      stream.on('data', (chunk: Buffer) => {
+        // Docker logs combine stdout and stderr, we need to check exit code
+        chunks.push(chunk);
+      });
+      stream.on('end', () => {
+        const buffer = Buffer.concat(chunks);
+        if (buffer.length === 0) {
+          reject(new Error(`File ${filePath} appears to be empty or could not be read`));
+        } else {
+          resolve(buffer);
+        }
+      });
       stream.on('error', reject);
       
-      helperContainer.wait().catch(reject);
-      setTimeout(() => reject(new Error('Timeout reading file')), 30000);
+      helperContainer.wait().then((status) => {
+        if (status.StatusCode !== 0) {
+          reject(new Error(`Failed to read file ${filePath}: container exited with code ${status.StatusCode}`));
+        }
+      }).catch(reject);
+      
+      setTimeout(() => reject(new Error(`Timeout reading file ${filePath} after 30s`)), 30000);
     });
   } catch (error) {
-    logger.error(`Failed to read file ${filePath} from volume: ${error}`);
+    logger.error(`Failed to read file ${filePath} from volume ${volumeName}:`, error);
     throw error;
   }
 }
@@ -475,6 +629,23 @@ function parseMemory(memoryStr: string): number {
   };
 
   return value * (multipliers[unit] || 1);
+}
+
+function formatParamEnvValue(value: unknown): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => formatParamEnvValue(item)).join(',');
+  }
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return '';
+    }
+  }
+  return String(value);
 }
 
 /**
@@ -557,4 +728,3 @@ export async function resumeJobContainer(jobId: string): Promise<void> {
     throw error;
   }
 }
-

@@ -1,11 +1,5 @@
--- Phase 1: Seed Data - Sample orgs, tools, and test data
--- This seed provides example organizations, tool manifests, and sample projects for testing
-
--- Insert default organizations (for Phase 6 multi-tenancy prep)
-INSERT INTO public.orgs (id, name, billing_plan) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'Acme Security', 'enterprise'),
-  ('00000000-0000-0000-0000-000000000002', 'Demo Corp', 'free')
-ON CONFLICT (id) DO NOTHING;
+-- Phase 1: Seed Data - Tool manifests and helper functions
+-- This seed provides example tool manifests and helper functions
 
 -- Insert Nmap tool manifest
 INSERT INTO public.tools (id, name, manifest_yaml) VALUES
@@ -52,12 +46,11 @@ ON CONFLICT (name) DO UPDATE SET manifest_yaml = EXCLUDED.manifest_yaml;
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
-  INSERT INTO public.profiles (user_id, display_name, role, org_id)
+  INSERT INTO public.profiles (user_id, display_name, role)
   VALUES (
     NEW.id,
     COALESCE(NEW.raw_user_meta_data->>'display_name', NEW.email),
-    COALESCE(NEW.raw_user_meta_data->>'role', 'viewer')::text,
-    NULL -- Will be set manually or via admin interface
+    COALESCE(NEW.raw_user_meta_data->>'role', 'viewer')::text
   )
   ON CONFLICT (user_id) DO NOTHING;
   RETURN NEW;

@@ -4,7 +4,7 @@
  * Also starts REST API server for job management
  */
 
-import { loadConfig } from './config.js';
+import { loadConfig, getRunnerPort } from './config.js';
 import { logger } from './logger.js';
 import { createWorker } from './worker.js';
 import { startApiServer } from './api.js';
@@ -22,21 +22,30 @@ try {
 const worker = createWorker();
 
 // Start API server
-const apiPort = parseInt(process.env.API_PORT || '3001', 10);
+const apiPort = getRunnerPort();
 const apiServer = startApiServer(apiPort);
 
 // Graceful shutdown
 const shutdown = async () => {
   logger.info('Shutting down...');
+  
+  // Cleanup Redis subscribers
+  try {
+    const { cleanupSubscribers } = await import('./realtime.js');
+    await cleanupSubscribers();
+  } catch (error) {
+    logger.warn(`Failed to cleanup Redis subscribers: ${error}`);
+  }
+  
   apiServer.close(() => {
     logger.info('API server closed');
   });
   await worker.close();
-  process.exit(0);
+
+process.exit(0);
 };
 
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 logger.info('AEGIS Tool Runner started (Worker + API)');
-

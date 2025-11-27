@@ -267,7 +267,13 @@ export const validateUserInput = (input: string, type: 'general' | 'url' | 'ip' 
     case 'domain':
       return sanitizeDomain(sanitized);
     case 'port':
-      return sanitizePort(sanitized).toString();
+      {
+        const compact = sanitized.replace(/\s+/g, '');
+        if (compact.includes('-') || compact.includes(',')) {
+          return sanitizePortRange(compact);
+        }
+        return sanitizePort(compact).toString();
+      }
     default:
       return sanitized;
   }

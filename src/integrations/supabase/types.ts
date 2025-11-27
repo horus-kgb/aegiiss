@@ -17,6 +17,7 @@ export type Database = {
       audit_logs: {
         Row: {
           action: string
+          action_hash: string | null
           created_at: string
           details: Json | null
           id: string
@@ -28,6 +29,7 @@ export type Database = {
         }
         Insert: {
           action: string
+          action_hash?: string | null
           created_at?: string
           details?: Json | null
           id?: string
@@ -39,6 +41,7 @@ export type Database = {
         }
         Update: {
           action?: string
+          action_hash?: string | null
           created_at?: string
           details?: Json | null
           id?: string
@@ -112,6 +115,7 @@ export type Database = {
           mitre_attack: string | null
           nist_csf: string | null
           owasp: string | null
+          recommended_fix: string | null
           severity: string
           title: string
         }
@@ -126,6 +130,7 @@ export type Database = {
           mitre_attack?: string | null
           nist_csf?: string | null
           owasp?: string | null
+          recommended_fix?: string | null
           severity: string
           title: string
         }
@@ -140,6 +145,7 @@ export type Database = {
           mitre_attack?: string | null
           nist_csf?: string | null
           owasp?: string | null
+          recommended_fix?: string | null
           severity?: string
           title?: string
         }
@@ -155,57 +161,57 @@ export type Database = {
       }
       jobs: {
         Row: {
-          artifacts: Json | null
           category: string
           completed_at: string | null
           created_at: string
           created_by: string
           engagement_id: string
           id: string
-          logs: string | null
+          logs: string[] | null
           name: string
           parameters: Json
           progress: number
           started_at: string | null
           status: string
           target: string
-          tool: string
+          tool_id: string | null
+          tool_name: string
           updated_at: string
         }
         Insert: {
-          artifacts?: Json | null
           category: string
           completed_at?: string | null
           created_at?: string
           created_by: string
           engagement_id: string
           id?: string
-          logs?: string | null
+          logs?: string[] | null
           name: string
           parameters?: Json
           progress?: number
           started_at?: string | null
           status?: string
           target: string
-          tool: string
+          tool_id?: string | null
+          tool_name: string
           updated_at?: string
         }
         Update: {
-          artifacts?: Json | null
           category?: string
           completed_at?: string | null
           created_at?: string
           created_by?: string
           engagement_id?: string
           id?: string
-          logs?: string | null
+          logs?: string[] | null
           name?: string
           parameters?: Json
           progress?: number
           started_at?: string | null
           status?: string
           target?: string
-          tool?: string
+          tool_id?: string | null
+          tool_name?: string
           updated_at?: string
         }
         Relationships: [
@@ -275,101 +281,126 @@ export type Database = {
         }
         Relationships: []
       }
-      workflow_runs: {
+      artifacts: {
         Row: {
-          approvals_received: number
-          completed_at: string | null
           created_at: string
-          created_by: string
-          engagement_id: string
+          hash_sha256: string | null
           id: string
-          results: Json | null
-          scheduled_at: string | null
-          started_at: string | null
-          status: string
-          updated_at: string
-          workflow_id: string
+          job_id: string
+          mime_type: string | null
+          name: string
+          size_bytes: number
+          storage_path: string
         }
         Insert: {
-          approvals_received?: number
-          completed_at?: string | null
           created_at?: string
-          created_by: string
-          engagement_id: string
+          hash_sha256?: string | null
           id?: string
-          results?: Json | null
-          scheduled_at?: string | null
-          started_at?: string | null
-          status?: string
-          updated_at?: string
-          workflow_id: string
+          job_id: string
+          mime_type?: string | null
+          name: string
+          size_bytes: number
+          storage_path: string
         }
         Update: {
-          approvals_received?: number
-          completed_at?: string | null
           created_at?: string
-          created_by?: string
-          engagement_id?: string
+          hash_sha256?: string | null
           id?: string
-          results?: Json | null
-          scheduled_at?: string | null
-          started_at?: string | null
-          status?: string
-          updated_at?: string
-          workflow_id?: string
+          job_id?: string
+          mime_type?: string | null
+          name?: string
+          size_bytes?: number
+          storage_path?: string
         }
         Relationships: [
           {
-            foreignKeyName: "workflow_runs_engagement_id_fkey"
+            foreignKeyName: "artifacts_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tools: {
+        Row: {
+          created_at: string
+          id: string
+          manifest_yaml: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          manifest_yaml: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          manifest_yaml?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      authorization_artifacts: {
+        Row: {
+          allowed_targets: Json
+          allowed_time_window_end: string
+          allowed_time_window_start: string
+          allowed_tools: Json | null
+          approver_signature: string
+          approver_user_id: string
+          consent_file_hash: string | null
+          consent_file_path: string | null
+          created_at: string
+          engagement_id: string
+          id: string
+          metadata: Json | null
+          signature_algorithm: string
+        }
+        Insert: {
+          allowed_targets: Json
+          allowed_time_window_end: string
+          allowed_time_window_start: string
+          allowed_tools?: Json | null
+          approver_signature: string
+          approver_user_id: string
+          consent_file_hash?: string | null
+          consent_file_path?: string | null
+          created_at?: string
+          engagement_id: string
+          id?: string
+          metadata?: Json | null
+          signature_algorithm?: string
+        }
+        Update: {
+          allowed_targets?: Json
+          allowed_time_window_end?: string
+          allowed_time_window_start?: string
+          allowed_tools?: Json | null
+          approver_signature?: string
+          approver_user_id?: string
+          consent_file_hash?: string | null
+          consent_file_path?: string | null
+          created_at?: string
+          engagement_id?: string
+          id?: string
+          metadata?: Json | null
+          signature_algorithm?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "authorization_artifacts_engagement_id_fkey"
             columns: ["engagement_id"]
             isOneToOne: false
             referencedRelation: "engagements"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "workflow_runs_workflow_id_fkey"
-            columns: ["workflow_id"]
-            isOneToOne: false
-            referencedRelation: "workflows"
-            referencedColumns: ["id"]
-          },
         ]
-      }
-      workflows: {
-        Row: {
-          approvals_required: number
-          created_at: string
-          created_by: string
-          description: string | null
-          id: string
-          name: string
-          updated_at: string
-          visual_definition: Json | null
-          yaml_definition: string
-        }
-        Insert: {
-          approvals_required?: number
-          created_at?: string
-          created_by: string
-          description?: string | null
-          id?: string
-          name: string
-          updated_at?: string
-          visual_definition?: Json | null
-          yaml_definition: string
-        }
-        Update: {
-          approvals_required?: number
-          created_at?: string
-          created_by?: string
-          description?: string | null
-          id?: string
-          name?: string
-          updated_at?: string
-          visual_definition?: Json | null
-          yaml_definition?: string
-        }
-        Relationships: []
       }
     }
     Views: {

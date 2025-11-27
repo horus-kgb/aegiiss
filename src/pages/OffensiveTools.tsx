@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { useSidebar } from "@/hooks/useSidebar";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
@@ -9,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { getToolDisplayName, getToolMapping } from "@/lib/toolMappings";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
+import { useTools } from "@/hooks/useTools";
 import { 
   Target, 
   Search, 
@@ -27,98 +30,8 @@ import {
 } from "lucide-react";
 import { useLabMode } from "@/hooks/useLabMode";
 
-const offensiveTools = [
-  {
-    name: "Nmap",
-    displayName: "Alpha Scanner",
-    description: "Network discovery and security auditing tool for port scanning and host enumeration",
-    icon: Target,
-    category: "recon" as const,
-    version: "7.94",
-    lastUsed: "2 hours ago",
-    status: "ready" as const,
-  },
-  {
-    name: "Nuclei",
-    displayName: "Beta Engine", 
-    description: "Fast vulnerability scanner with community-powered templates for web applications",
-    icon: Bug,
-    category: "vuln" as const,
-    version: "3.1.5",
-    lastUsed: "1 day ago", 
-    status: "ready" as const,
-  },
-  {
-    name: "Amass",
-    description: "In-depth attack surface mapping and asset discovery using OSINT techniques",
-    icon: Globe,
-    category: "recon" as const,
-    version: "4.2.0",
-    lastUsed: "3 hours ago",
-    status: "running" as const,
-  },
-  {
-    name: "theHarvester",
-    description: "Information gathering tool for collecting emails, subdomains, hosts, and URLs",
-    icon: Search,
-    category: "recon" as const,
-    version: "4.5.1",
-    lastUsed: "1 week ago",
-    status: "ready" as const,
-  },
-  {
-    name: "SQLMap",
-    displayName: "Gamma Analyzer",
-    description: "Automatic SQL injection detection and exploitation tool with database takeover features",
-    icon: Database,
-    category: "exploit" as const,
-    version: "1.7.11",
-    lastUsed: "Never",
-    status: "lab-only" as const,
-  },
-  {
-    name: "Metasploit",
-    displayName: "Delta Framework",
-    description: "Advanced penetration testing framework with extensive exploit and payload collection",
-    icon: Terminal,
-    category: "exploit" as const,
-    version: "6.3.45",
-    lastUsed: "Never",
-    status: "lab-only" as const,
-  },
-  {
-    name: "Hydra",
-    displayName: "Epsilon Engine",
-    description: "Parallelized login cracker supporting numerous protocols and services",
-    icon: Key,
-    category: "exploit" as const, 
-    version: "9.5",
-    lastUsed: "Never",
-    status: "lab-only" as const,
-  },
-  {
-    name: "Hashcat",
-    displayName: "Zeta Processor",
-    description: "Advanced password recovery tool supporting various hash algorithms and attack modes",
-    icon: Lock,
-    category: "post-exploit" as const,
-    version: "6.2.6",
-    lastUsed: "2 weeks ago",
-    status: "ready" as const,
-  },
-  {
-    name: "Bettercap", 
-    description: "Complete network reconnaissance and MITM attack framework with WiFi capabilities",
-    icon: Wifi,
-    category: "exploit" as const,
-    version: "2.32.0",
-    lastUsed: "Never",
-    status: "lab-only" as const,
-  },
-];
-
 const OffensiveTools = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -127,6 +40,37 @@ const OffensiveTools = () => {
     tool: any;
   }>({ open: false, tool: null });
   
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format with icons and metadata
+  const offensiveTools = useMemo(() => {
+    if (!tools) return [];
+    
+    return tools
+      .filter(tool => {
+        // Only show offensive tools (recon, vuln, exploit, post-exploit, network, osint)
+        const offensiveCategories = ['recon', 'vuln', 'exploit', 'post-exploit', 'network', 'osint'];
+        return offensiveCategories.includes(tool.category || '');
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: manifest?.parameters?.find((p: any) => p.name === 'target')?.description || 
+                      mapping?.description || 
+                      `${tool.name} security tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'recon',
+          version: mapping?.version || '1.0.0',
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
   const filteredTools = offensiveTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -135,15 +79,42 @@ const OffensiveTools = () => {
     return matchesSearch && matchesCategory;
   });
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Tools", count: offensiveTools.length },
     { id: "recon", name: "Reconnaissance", count: offensiveTools.filter(t => t.category === "recon").length },
     { id: "vuln", name: "Vulnerability", count: offensiveTools.filter(t => t.category === "vuln").length },
     { id: "exploit", name: "Exploitation", count: offensiveTools.filter(t => t.category === "exploit").length },
     { id: "post-exploit", name: "Post-Exploitation", count: offensiveTools.filter(t => t.category === "post-exploit").length },
-  ];
+    { id: "network", name: "Network", count: offensiveTools.filter(t => t.category === "network").length },
+    { id: "osint", name: "OSINT", count: offensiveTools.filter(t => t.category === "osint").length },
+  ], [offensiveTools]);
 
   const { isLabModeEnabled, toggleLabMode } = useLabMode();
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   if (showJobMonitor) {
     return (
@@ -151,8 +122,13 @@ const OffensiveTools = () => {
         <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
           <Sidebar />
         </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
         <div className="flex-1 flex flex-col overflow-hidden">
-          <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+          <Header onMenuToggle={handleMenuToggle} />
           <main className="flex-1 overflow-auto">
             <div className="container mx-auto p-6">
               <div className="flex items-center gap-4 mb-6">
@@ -171,14 +147,21 @@ const OffensiveTools = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         <main className="flex-1 overflow-auto">
           <div className="container mx-auto p-6 space-y-6">

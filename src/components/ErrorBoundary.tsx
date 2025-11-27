@@ -14,6 +14,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  chunkLoadError: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -23,21 +24,31 @@ export class ErrorBoundary extends Component<Props, State> {
       hasError: false,
       error: null,
       errorInfo: null,
+      chunkLoadError: false,
     };
   }
+
+  private chunkReloadAttempted = false;
 
   static getDerivedStateFromError(error: Error): State {
     return {
       hasError: true,
       error,
       errorInfo: null,
+      chunkLoadError: false,
     };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    const isChunkLoadError =
+      error?.name === 'ChunkLoadError' ||
+      error?.message?.includes('ChunkLoadError') ||
+      error?.message?.includes('Failed to fetch dynamically imported module');
+
     this.setState({
       error,
       errorInfo,
+      chunkLoadError: isChunkLoadError,
     });
 
     // Log error to console in development
@@ -48,6 +59,13 @@ export class ErrorBoundary extends Component<Props, State> {
     // Call custom error handler if provided
     if (this.props.onError) {
       this.props.onError(error, errorInfo);
+    }
+
+    if (isChunkLoadError && !this.chunkReloadAttempted) {
+      this.chunkReloadAttempted = true;
+      setTimeout(() => {
+        window.location.reload();
+      }, 750);
     }
 
     // Optional: send to Sentry if available without adding hard dependency
@@ -102,7 +120,9 @@ export class ErrorBoundary extends Component<Props, State> {
               <Alert variant="destructive">
                 <Bug className="h-4 w-4" />
                 <AlertDescription>
-                  An unexpected error occurred. Our team has been notified and is working to fix this issue.
+                  {this.state.chunkLoadError
+                    ? 'A required app bundle failed to load, usually because the server restarted or a new build deployed. We are refreshing the page automatically.'
+                    : 'An unexpected error occurred. Our team has been notified and is working to fix this issue.'}
                 </AlertDescription>
               </Alert>
 

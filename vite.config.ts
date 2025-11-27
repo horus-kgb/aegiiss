@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
@@ -31,6 +31,15 @@ export default defineConfig(async () => {
       alias: {
         "@": path.resolve(__dirname, "./src"),
       },
+    },
+    test: {
+      environment: "jsdom",
+      globals: true,
+      setupFiles: ["./src/test/setup.ts"],
+      restoreMocks: true,
+      clearMocks: true,
+      include: ["src/**/*.{test,spec}.{ts,tsx}"],
+      exclude: ["tests/**", "runner/**", "dist/**", "node_modules/**"],
     },
   };
 });

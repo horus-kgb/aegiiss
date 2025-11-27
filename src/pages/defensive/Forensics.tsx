@@ -3,16 +3,20 @@ import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Search, Activity, Filter, Settings, Shield, Database, FileText } from "lucide-react";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useTools } from "@/hooks/useTools";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
 
 const Forensics = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -21,52 +25,66 @@ const Forensics = () => {
     tool: any;
   }>({ open: false, tool: null });
 
-  const forensicsTools = [
-    {
-      name: "Digital Forensics Kit",
-      description: "Complete digital forensics investigation toolkit",
-      icon: SearchIcon,
-      category: "forensics",
-      version: "4.2.1",
-      lastUsed: "2024-01-10",
-      status: "active"
-    },
-    {
-      name: "Malware Sandbox",
-      description: "Isolated malware analysis and behavioral monitoring",
-      icon: Shield,
-      category: "malware",
-      version: "1.7.0",
-      lastUsed: "2024-01-08",
-      status: "active"
-    },
-    {
-      name: "Memory Analyzer",
-      description: "Advanced memory dump analysis and artifact extraction",
-      icon: Database,
-      category: "memory",
-      version: "2.8.3",
-      lastUsed: "2024-01-07",
-      status: "active"
-    },
-    {
-      name: "Evidence Manager",
-      description: "Chain of custody and evidence management system",
-      icon: FileText,
-      category: "evidence",
-      version: "1.4.2",
-      lastUsed: "2024-01-06",
-      status: "active"
-    }
-  ];
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format - filter for forensics tools
+  const forensicsTools = useMemo(() => {
+    if (!tools) return [];
+    
+    return tools
+      .filter(tool => {
+        // Show forensics tools
+        return (tool.category || '') === 'forensics';
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: mapping?.description || 
+                      manifest?.parameters?.find((p: any) => p.name === 'target')?.description || 
+                      `${tool.name} forensics tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'forensics',
+          version: "1.0.0",
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Tools", count: forensicsTools.length },
     { id: "forensics", name: "Forensics", count: forensicsTools.filter(t => t.category === "forensics").length },
-    { id: "malware", name: "Malware", count: forensicsTools.filter(t => t.category === "malware").length },
-    { id: "memory", name: "Memory", count: forensicsTools.filter(t => t.category === "memory").length },
-    { id: "evidence", name: "Evidence", count: forensicsTools.filter(t => t.category === "evidence").length }
-  ];
+  ], [forensicsTools]);
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const filteredTools = forensicsTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -77,7 +95,7 @@ const Forensics = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -85,9 +103,16 @@ const Forensics = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">
@@ -96,7 +121,7 @@ const Forensics = () => {
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h1 className="text-2xl font-bold text-foreground flex items-center gap-3">
-                  <SearchIcon className="h-8 w-8 text-info" />
+                  <Search className="h-8 w-8 text-info" />
                   Digital Forensics
                 </h1>
                 <p className="text-muted-foreground">Advanced digital investigation and evidence analysis</p>
@@ -226,7 +251,7 @@ const Forensics = () => {
               </div>
             ) : (
               <div className="text-center py-12">
-                <SearchIcon className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <Search className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                 <div className="text-muted-foreground mb-4">
                   {searchQuery ? 'No tools found matching your search.' : 'No forensics tools available.'}
                 </div>

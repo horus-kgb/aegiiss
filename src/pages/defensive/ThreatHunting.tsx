@@ -3,16 +3,20 @@ import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Search, Target, Activity, Filter, Settings, Shield, Eye, Zap } from "lucide-react";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useTools } from "@/hooks/useTools";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
 
 const ThreatHunting = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -21,52 +25,66 @@ const ThreatHunting = () => {
     tool: any;
   }>({ open: false, tool: null });
 
-  const threatHuntingTools = [
-    {
-      name: "Threat Hunter",
-      description: "Advanced threat hunting platform for proactive security analysis",
-      icon: Target,
-      category: "threat-hunting",
-      version: "1.8.2",
-      lastUsed: "2024-01-14",
-      status: "active"
-    },
-    {
-      name: "Behavioral Analysis",
-      description: "AI-powered behavioral analysis for anomaly detection",
-      icon: Eye,
-      category: "analysis",
-      version: "2.3.1",
-      lastUsed: "2024-01-13",
-      status: "active"
-    },
-    {
-      name: "IOC Management",
-      description: "Indicator of Compromise management and correlation",
-      icon: Shield,
-      category: "intelligence",
-      version: "1.5.4",
-      lastUsed: "2024-01-12",
-      status: "active"
-    },
-    {
-      name: "Query Builder",
-      description: "Advanced query builder for threat hunting investigations",
-      icon: Zap,
-      category: "investigation",
-      version: "3.2.0",
-      lastUsed: "2024-01-11",
-      status: "active"
-    }
-  ];
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format - filter for threat hunting tools
+  const threatHuntingTools = useMemo(() => {
+    if (!tools) return [];
+    
+    return tools
+      .filter(tool => {
+        // Show threat hunting tools
+        return (tool.category || '') === 'threat-hunting';
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: mapping?.description || 
+                      manifest?.parameters?.find((p: any) => p.name === 'target')?.description || 
+                      `${tool.name} threat hunting tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'threat-hunting',
+          version: "1.0.0",
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Tools", count: threatHuntingTools.length },
     { id: "threat-hunting", name: "Threat Hunting", count: threatHuntingTools.filter(t => t.category === "threat-hunting").length },
-    { id: "analysis", name: "Analysis", count: threatHuntingTools.filter(t => t.category === "analysis").length },
-    { id: "intelligence", name: "Intelligence", count: threatHuntingTools.filter(t => t.category === "intelligence").length },
-    { id: "investigation", name: "Investigation", count: threatHuntingTools.filter(t => t.category === "investigation").length }
-  ];
+  ], [threatHuntingTools]);
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const filteredTools = threatHuntingTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -77,7 +95,7 @@ const ThreatHunting = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -85,9 +103,16 @@ const ThreatHunting = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">

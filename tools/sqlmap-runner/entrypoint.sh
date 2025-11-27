@@ -18,7 +18,7 @@ if [ -z "$TARGET" ]; then
 fi
 
 # Build SQLMap command
-CMD="python3 sqlmap.py -u ${TARGET} --batch --output-dir=/out --dump-all"
+CMD="python3 /opt/sqlmap/sqlmap.py -u ${TARGET} --batch --output-dir=/out --dump-all"
 
 if [ "$METHOD" = "POST" ] && [ -n "$DATA" ]; then
   CMD="${CMD} --data=\"${DATA}\""

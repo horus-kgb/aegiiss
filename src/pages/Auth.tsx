@@ -15,7 +15,6 @@ import { validatePasswordStrength } from "@/lib/validation";
 export default function Auth() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const navigate = useNavigate();
@@ -40,9 +39,6 @@ export default function Auth() {
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/auth/callback`,
-          data: {
-            display_name: displayName,
-          },
         },
       });
 
@@ -113,7 +109,7 @@ export default function Auth() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted/20 flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        {import.meta.env.DEV && (
+        {import.meta.env.DEV && import.meta.env.VITE_SUPABASE_URL?.includes('localhost') && (
           <div className="mb-4">
             <Alert>
               <AlertDescription>
@@ -183,19 +179,6 @@ export default function Auth() {
 
               <TabsContent value="signup" className="space-y-4 mt-6">
                 <form onSubmit={handleSignUp} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-name">Display Name</Label>
-                    <Input
-                      id="signup-name"
-                      type="text"
-                      placeholder="Your name"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      required
-                      aria-required="true"
-                      autoComplete="name"
-                    />
-                  </div>
                   <div className="space-y-2">
                     <Label htmlFor="signup-email">Email</Label>
                     <Input

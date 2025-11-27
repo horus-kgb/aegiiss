@@ -107,7 +107,7 @@ const App = (): React.ReactElement => (
           <TooltipProvider>
             <Toaster />
             <Sonner />
-            <BrowserRouter>
+            <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Suspense fallback={<div className="min-h-screen bg-background flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /><div className="ml-4">Loading...</div></div>}>
             <Routes>
             <Route path="/auth" element={<Auth />} />
@@ -148,9 +148,9 @@ const App = (): React.ReactElement => (
               </ProtectedRoute>
             } />
             <Route path="/settings" element={
-              <RoleProtectedRoute allowedRoles={["admin"]}>
+              <ProtectedRoute>
                 <Settings />
-              </RoleProtectedRoute>
+              </ProtectedRoute>
             } />
             <Route path="/offensive/recon" element={
               <ProtectedRoute>

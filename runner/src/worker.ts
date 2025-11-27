@@ -51,16 +51,17 @@ async function processJob(bullJob: BullJob): Promise<void> {
       throw new Error(`Invalid parameters: ${validation.errors.join(', ')}`);
     }
 
-    // Build job context
+    // Build job context (cast jobData to any to handle type mismatches)
+    const job = jobData as any;
     const context: JobContext = {
       jobId,
-      toolName: jobData.tool_name,
+      toolName: job.tool_name,
       toolManifest: manifest,
-      engagementId: jobData.engagement_id,
-      target: jobData.target,
-      parameters: jobData.parameters as Record<string, unknown>,
-      userId: jobData.created_by,
-      labMode: (jobData.engagements as any)?.lab_mode || false,
+      engagementId: job.engagement_id,
+      target: job.target,
+      parameters: job.parameters as Record<string, unknown>,
+      userId: job.created_by,
+      labMode: job.engagements?.lab_mode || false,
     };
 
     // Perform comprehensive security check before execution
@@ -130,7 +131,8 @@ async function processJob(bullJob: BullJob): Promise<void> {
       async (logLine: string) => {
         await appendJobLog(jobId, logLine);
         // Update progress (simple heuristic - 1 log line = 1% progress, capped at 90%)
-        const currentLogs = (await getJobContext(jobId)).logs || [];
+        const jobContext = await getJobContext(jobId);
+        const currentLogs = (jobContext as any).logs || [];
         const progress = Math.min(90, currentLogs.length);
         await updateJobStatus(jobId, 'running', { progress });
       },
@@ -202,7 +204,7 @@ async function processJob(bullJob: BullJob): Promise<void> {
                 const { ingestTelemetryEvents } = await import('./telemetry/ingest.js');
                 
                 // Import parsers based on tool
-                let telemetryEvents: Array<{ source: string; eventType: string; payload: Record<string, unknown>; timestamp: Date }> = [];
+                let telemetryEvents: Array<{ source: any; eventType: string; payload: Record<string, unknown>; timestamp: Date }> = [];
                 
                 if (context.toolName.toLowerCase() === 'suricata') {
                   const { parseSuricataAlert } = await import('./telemetry/parsers/suricata.js');
@@ -218,7 +220,7 @@ async function processJob(bullJob: BullJob): Promise<void> {
                         telemetryEvents.push(...events);
                       } catch (parseErr) {
                         // Skip malformed lines
-                        logJob(jobId, `Failed to parse Suricata line: ${parseErr}`, 'debug');
+                        logJob(jobId, `Failed to parse Suricata line: ${parseErr}`, 'warn');
                       }
                     }
                   } catch (fileErr) {
@@ -294,9 +296,11 @@ export function createWorker() {
       connection: redisConfig,
       concurrency: getWorkerConcurrency(),
       removeOnComplete: {
-        count: 100, // Keep last 100 completed jobs
+        age: 24 * 3600, // Keep completed jobs for 24 hours
+        count: 1000, // Keep last 1000 completed jobs
       },
       removeOnFail: {
+        age: 7 * 24 * 3600, // Keep failed jobs for 7 days
         count: 1000, // Keep last 1000 failed jobs
       },
     }

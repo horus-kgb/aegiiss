@@ -1,22 +1,12 @@
--- Phase 1: Sandbox - Core Database Schema
--- This migration creates the essential tables for running security tools in Docker containers
+-- Phase 1: Core Database Schema (Simplified)
+-- Essential tables only - removed unused Phase 2/3/6 features
 
--- Organizations table (prepares for multi-tenancy in Phase 6)
-CREATE TABLE IF NOT EXISTS public.orgs (
-  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  name TEXT NOT NULL,
-  billing_plan TEXT DEFAULT 'free',
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
-);
-
--- User profiles with org_id (enabled in Phase 6)
+-- User profiles with roles
 CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id UUID NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
   display_name TEXT,
   role TEXT NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin', 'red', 'blue', 'purple', 'viewer')),
-  org_id UUID REFERENCES public.orgs(id) ON DELETE SET NULL,
   avatar_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
@@ -25,7 +15,6 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 -- Projects table
 CREATE TABLE IF NOT EXISTS public.projects (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  org_id UUID REFERENCES public.orgs(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT,
   created_by UUID NOT NULL REFERENCES auth.users(id),
@@ -48,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.engagements (
   updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
 
--- Tools table - stores tool manifests (name, Docker image, parameters)
+-- Tools table - stores tool manifests
 CREATE TABLE IF NOT EXISTS public.tools (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
@@ -67,7 +56,7 @@ CREATE TABLE IF NOT EXISTS public.jobs (
   category TEXT NOT NULL, -- e.g., 'recon', 'vuln', 'exploit'
   target TEXT NOT NULL, -- Target IP/hostname/URL
   parameters JSONB NOT NULL DEFAULT '{}', -- Tool-specific parameters
-  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled', 'paused')),
   progress INTEGER NOT NULL DEFAULT 0 CHECK (progress >= 0 AND progress <= 100),
   started_at TIMESTAMP WITH TIME ZONE,
   completed_at TIMESTAMP WITH TIME ZONE,
@@ -106,33 +95,7 @@ CREATE TABLE IF NOT EXISTS public.findings (
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
 
--- Workflows table (used in Phase 3)
-CREATE TABLE IF NOT EXISTS public.workflows (
-  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  engagement_id UUID REFERENCES public.engagements(id) ON DELETE SET NULL,
-  name TEXT NOT NULL,
-  description TEXT,
-  yaml_definition TEXT NOT NULL, -- YAML workflow definition
-  visual_definition JSONB DEFAULT '{}', -- Optional visual representation
-  created_by UUID NOT NULL REFERENCES auth.users(id),
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
-);
-
--- Workflow runs table (used in Phase 3)
-CREATE TABLE IF NOT EXISTS public.workflow_runs (
-  id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
-  workflow_id UUID NOT NULL REFERENCES public.workflows(id) ON DELETE CASCADE,
-  engagement_id UUID NOT NULL REFERENCES public.engagements(id) ON DELETE CASCADE,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'running', 'completed', 'failed', 'cancelled')),
-  steps JSONB DEFAULT '[]', -- Array of step statuses
-  started_at TIMESTAMP WITH TIME ZONE,
-  completed_at TIMESTAMP WITH TIME ZONE,
-  results JSONB DEFAULT '{}',
-  created_by UUID NOT NULL REFERENCES auth.users(id),
-  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
-);
+-- Authorization artifacts will be created by 20250116000000_real_tool_execution.sql migration
 
 -- Audit logs table - tracks all security-relevant actions
 CREATE TABLE IF NOT EXISTS public.audit_logs (
@@ -151,16 +114,29 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
 CREATE INDEX IF NOT EXISTS idx_jobs_engagement_id ON public.jobs(engagement_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON public.jobs(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON public.jobs(created_at);
+CREATE INDEX IF NOT EXISTS idx_jobs_created_by ON public.jobs(created_by);
+CREATE INDEX IF NOT EXISTS idx_jobs_tool_name ON public.jobs(tool_name);
+CREATE INDEX IF NOT EXISTS idx_jobs_tool_id ON public.jobs(tool_id);
 CREATE INDEX IF NOT EXISTS idx_findings_job_id ON public.findings(job_id);
 CREATE INDEX IF NOT EXISTS idx_findings_severity ON public.findings(severity);
+CREATE INDEX IF NOT EXISTS idx_findings_category ON public.findings(category);
+CREATE INDEX IF NOT EXISTS idx_findings_created_at ON public.findings(created_at);
 CREATE INDEX IF NOT EXISTS idx_artifacts_job_id ON public.artifacts(job_id);
-CREATE INDEX IF NOT EXISTS idx_profiles_org_id ON public.profiles(org_id);
-CREATE INDEX IF NOT EXISTS idx_projects_org_id ON public.projects(org_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_user_id ON public.profiles(user_id);
+CREATE INDEX IF NOT EXISTS idx_profiles_role ON public.profiles(role);
+CREATE INDEX IF NOT EXISTS idx_projects_created_by ON public.projects(created_by);
+CREATE INDEX IF NOT EXISTS idx_projects_created_at ON public.projects(created_at);
+CREATE INDEX IF NOT EXISTS idx_engagements_project_id ON public.engagements(project_id);
+CREATE INDEX IF NOT EXISTS idx_engagements_status ON public.engagements(status);
+CREATE INDEX IF NOT EXISTS idx_engagements_created_by ON public.engagements(created_by);
+CREATE INDEX IF NOT EXISTS idx_engagements_created_at ON public.engagements(created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON public.audit_logs(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_resource_type ON public.audit_logs(resource_type);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON public.audit_logs(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON public.audit_logs(action);
+-- Authorization artifacts indexes will be created by 20250116000000_real_tool_execution.sql migration
 
 -- Enable Row Level Security (RLS)
-ALTER TABLE public.orgs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.engagements ENABLE ROW LEVEL SECURITY;
@@ -168,11 +144,10 @@ ALTER TABLE public.tools ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.artifacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.findings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.workflows ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.workflow_runs ENABLE ROW LEVEL SECURITY;
+-- Authorization artifacts RLS will be set by 20250116000000_real_tool_execution.sql migration
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
--- Phase 1 RLS Policies (basic - org isolation added in Phase 6)
+-- RLS Policies
 
 -- Profiles: users can view all, update own
 CREATE POLICY "Users can view all profiles" ON public.profiles FOR SELECT USING (true);
@@ -213,14 +188,7 @@ CREATE POLICY "Users can view findings" ON public.findings FOR SELECT USING (
   EXISTS (SELECT 1 FROM public.jobs WHERE jobs.id = findings.job_id)
 );
 
--- Workflows: users can view all, create own, update own
-CREATE POLICY "Users can view workflows" ON public.workflows FOR SELECT USING (true);
-CREATE POLICY "Users can create workflows" ON public.workflows FOR INSERT WITH CHECK (auth.uid() = created_by);
-CREATE POLICY "Users can update own workflows" ON public.workflows FOR UPDATE USING (auth.uid() = created_by);
-
--- Workflow runs: users can view all, create own
-CREATE POLICY "Users can view workflow runs" ON public.workflow_runs FOR SELECT USING (true);
-CREATE POLICY "Users can create workflow runs" ON public.workflow_runs FOR INSERT WITH CHECK (auth.uid() = created_by);
+-- Authorization artifacts policies will be created by 20250116000000_real_tool_execution.sql migration
 
 -- Audit logs: admins can view all, users can view own
 CREATE POLICY "Users can view own audit logs" ON public.audit_logs FOR SELECT USING (auth.uid() = user_id);
@@ -228,9 +196,18 @@ CREATE POLICY "Admins can view all audit logs" ON public.audit_logs FOR SELECT U
   EXISTS (SELECT 1 FROM public.profiles WHERE user_id = auth.uid() AND role = 'admin')
 );
 
--- Orgs: viewable by all authenticated users (Phase 6)
-CREATE POLICY "Authenticated users can view orgs" ON public.orgs FOR SELECT USING (auth.role() = 'authenticated');
-CREATE POLICY "Admins can manage orgs" ON public.orgs FOR ALL USING (
-  EXISTS (SELECT 1 FROM public.profiles WHERE user_id = auth.uid() AND role = 'admin')
-);
+-- Function to update updated_at timestamp
+CREATE OR REPLACE FUNCTION public.update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
 
+-- Triggers to auto-update updated_at
+CREATE TRIGGER update_profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE TRIGGER update_projects_updated_at BEFORE UPDATE ON public.projects FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE TRIGGER update_engagements_updated_at BEFORE UPDATE ON public.engagements FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE TRIGGER update_tools_updated_at BEFORE UPDATE ON public.tools FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+CREATE TRIGGER update_jobs_updated_at BEFORE UPDATE ON public.jobs FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();

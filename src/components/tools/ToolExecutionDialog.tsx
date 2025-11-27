@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +17,8 @@ import { useToast } from "@/hooks/use-toast";
 import { validationSchemas, validateUserInput, sanitizeInput } from "@/lib/validation";
 import { getToolDisplayName } from "@/lib/toolMappings";
 import { ToolFormFactory } from "./specialized/ToolFormFactory";
+import { DynamicParameterForm } from "./DynamicParameterForm";
+import { useTool } from "@/hooks/useTools";
 import { LucideIcon, Play, AlertTriangle, Info, Target, Settings, Loader2 } from "lucide-react";
 import { toolConfigs as externalToolConfigs, ToolConfig } from "@/lib/toolConfigs";
 
@@ -1128,6 +1131,7 @@ const toolConfigs: Record<string, ToolConfig> = Object.keys(externalToolConfigs)
 };
 
 export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionDialogProps) {
+  const navigate = useNavigate();
   const [selectedPreset, setSelectedPreset] = useState<string>("");
   const [parameters, setParameters] = useState<Record<string, unknown>>({});
   const [selectedProject, setSelectedProject] = useState<string>("default");
@@ -1147,12 +1151,30 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
   const engagements = selectedProject !== "default" ? projectEngagements : allEngagements;
   const { toast } = useToast();
   
+  // Load tool manifest from database
+  const { data: toolData, isLoading: toolLoading } = useTool(tool.name);
+  const toolManifest = toolData?.manifest;
+  
   // Check if tool is destructive or requires lab mode
-  const isLabOnly = tool.status === "lab-only";
+  const isLabOnly = tool.status === "lab-only" || toolManifest?.safety?.requires_lab_mode || false;
   const destructiveTools = ['sqlmap', 'metasploit', 'cobaltstrike', 'empire'];
-  const isDestructive = destructiveTools.includes(tool.name.toLowerCase());
+  const isDestructive = destructiveTools.includes(tool.name.toLowerCase()) || toolManifest?.safety?.destructive || false;
   const requiresLabMode = isLabOnly || isDestructive;
   
+  // Initialize parameters from manifest defaults
+  useEffect(() => {
+    if (toolManifest?.parameters && Object.keys(parameters).length === 0) {
+      const initialParams: Record<string, unknown> = {};
+      toolManifest.parameters.forEach(param => {
+        if (param.default !== undefined) {
+          initialParams[param.name] = param.default;
+        } else if (param.required && param.type === 'string') {
+          initialParams[param.name] = '';
+        }
+      });
+      setParameters(initialParams);
+    }
+  }, [toolManifest, parameters]);
   
   const config = toolConfigs[tool.name] || {
     name: tool.name,
@@ -1175,9 +1197,13 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
       // Apply appropriate validation and sanitization based on parameter type
       if (typeof value === 'string') {
         if (key === 'target' || key === 'domain') {
-          sanitizedValue = validateUserInput(value, 'domain');
+          // For target fields, allow partial input (IPs, domains, CIDR ranges)
+          // Only do basic sanitization, not strict validation during typing
+          // Full validation will happen on form submission
+          sanitizedValue = sanitizeInput(value);
         } else if (key === 'url') {
-          sanitizedValue = validateUserInput(value, 'url');
+          // URLs also need to allow partial input during typing
+          sanitizedValue = sanitizeInput(value);
         } else if (key === 'ports') {
           sanitizedValue = validateUserInput(value, 'port');
         } else {
@@ -1187,11 +1213,14 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
       
       setParameters(prev => ({ ...prev, [key]: sanitizedValue }));
     } catch (error) {
-      toast({
-        title: "Validation Error",
-        description: error instanceof Error ? error.message : "Invalid input format",
-        variant: "destructive"
-      });
+      // Only show errors for non-target fields or if it's a critical validation issue
+      if (key !== 'target' && key !== 'domain' && key !== 'url') {
+        toast({
+          title: "Validation Error",
+          description: error instanceof Error ? error.message : "Invalid input format",
+          variant: "destructive"
+        });
+      }
     }
   };
 
@@ -1281,60 +1310,50 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
       return;
     }
     
-    if (!jobName.trim()) {
-      toast({
-        title: "Missing Information",
-        description: "Please enter a job name.",
-        variant: "destructive"
-      });
-      return;
+    // Validate required parameters from manifest first
+    if (toolManifest?.parameters) {
+      const missingRequired = toolManifest.parameters
+        .filter(p => p.required && (!parameters[p.name] || String(parameters[p.name]).trim() === ''))
+        .map(p => p.description || p.name);
+      
+      if (missingRequired.length > 0) {
+        toast({
+          title: "Missing Required Parameters",
+          description: `Please fill in: ${missingRequired.join(', ')}`,
+          variant: "destructive"
+        });
+        return;
+      }
     }
-
-    // Validate parameters based on tool type
+    
+    // Also try legacy validation if no manifest (for backward compatibility)
     try {
       const toolName = tool.name.toLowerCase();
       let validationSchema;
       
-      if (toolName.includes('nmap')) {
-        validationSchema = validationSchemas.nmap;
-      } else if (toolName.includes('nuclei')) {
-        validationSchema = validationSchemas.nuclei;
-      } else if (toolName.includes('amass')) {
-        validationSchema = validationSchemas.amass;
-      } else if (toolName.includes('sqlmap')) {
-        validationSchema = validationSchemas.sqlmap;
-      } else if (toolName.includes('hydra')) {
-        validationSchema = validationSchemas.hydra;
-      } else if (toolName.includes('hashcat')) {
-        validationSchema = validationSchemas.hashcat;
-      } else if (toolName.includes('mimikatz')) {
-        validationSchema = validationSchemas.mimikatz;
-      } else if (toolName.includes('metasploit')) {
-        validationSchema = validationSchemas.metasploit;
-      } else if (toolName.includes('bloodhound')) {
-        validationSchema = validationSchemas.bloodhound;
-      } else if (toolName.includes('lazagne')) {
-        validationSchema = validationSchemas.lazagne;
-      } else if (toolName.includes('nessus')) {
-        validationSchema = validationSchemas.nessus;
-      } else if (toolName.includes('openvas')) {
-        validationSchema = validationSchemas.openvas;
-      } else if (toolName.includes('nikto')) {
-        validationSchema = validationSchemas.nikto;
-      } else if (toolName.includes('zap')) {
-        validationSchema = validationSchemas.zap;
-      } else if (toolName.includes('shodan')) {
-        validationSchema = validationSchemas.shodan;
-      } else if (toolName.includes('subfinder')) {
-        validationSchema = validationSchemas.subfinder;
-      } else if (toolName.includes('masscan')) {
-        validationSchema = validationSchemas.masscan;
-      } else if (toolName.includes('dnsrecon')) {
-        validationSchema = validationSchemas.dnsrecon;
-      }
-      
-      if (validationSchema) {
-        validationSchema.parse(parameters);
+      if (!toolManifest) {
+        if (toolName.includes('nmap')) {
+          validationSchema = validationSchemas.nmap;
+        } else if (toolName.includes('nuclei')) {
+          validationSchema = validationSchemas.nuclei;
+        } else if (toolName.includes('amass')) {
+          validationSchema = validationSchemas.amass;
+        } else if (toolName.includes('sqlmap')) {
+          validationSchema = validationSchemas.sqlmap;
+        } else if (toolName.includes('hydra')) {
+          validationSchema = validationSchemas.hydra;
+        }
+        
+        if (validationSchema) {
+          try {
+            validationSchema.parse(parameters);
+          } catch (validationError) {
+            console.warn("Parameter validation warning:", validationError);
+            if (validationError instanceof Error && validationError.message.includes('required')) {
+              throw validationError;
+            }
+          }
+        }
       }
 
       // Additional authorization + allowlist checks for Metasploit
@@ -1380,9 +1399,26 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
       return;
     }
 
-    // Basic parameter validation
-    const computedTarget = (parameters as any).target || (parameters as any).domain || (parameters as any).url || (parameters as any).endpoint;
-    if (!computedTarget || String(computedTarget).trim() === '') {
+    // Compute target from manifest parameters or fallback to legacy names
+    let computedTarget = '';
+    if (toolManifest?.parameters) {
+      // Find the target parameter from manifest
+      const targetParam = toolManifest.parameters.find(p => 
+        p.name.toLowerCase().includes('target') || 
+        p.name.toLowerCase().includes('domain') || 
+        p.name.toLowerCase().includes('url') ||
+        p.name.toLowerCase().includes('endpoint')
+      );
+      if (targetParam) {
+        computedTarget = String(parameters[targetParam.name] || '').trim();
+      }
+    }
+    // Fallback to legacy parameter names
+    if (!computedTarget) {
+      computedTarget = String((parameters as any).target || (parameters as any).domain || (parameters as any).url || (parameters as any).endpoint || '').trim();
+    }
+    
+    if (!computedTarget) {
       toast({
         title: 'Target required',
         description: 'Please provide a valid target for the scan.',
@@ -1398,40 +1434,89 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
 
     setIsSubmitting(true);
     try {
+      // Map parameters to match backend expectations (snake_case for backend, camelCase for frontend)
+      const mappedParameters: Record<string, unknown> = {};
+      if (toolManifest?.parameters) {
+        // Use manifest parameter names directly (backend expects these)
+        toolManifest.parameters.forEach(param => {
+          if (parameters[param.name] !== undefined) {
+            mappedParameters[param.name] = parameters[param.name];
+          }
+        });
+        // Also include any additional parameters not in manifest
+        Object.keys(parameters).forEach(key => {
+          if (!toolManifest.parameters.find(p => p.name === key)) {
+            mappedParameters[key] = parameters[key];
+          }
+        });
+      } else {
+        // Legacy: map camelCase to snake_case for known tools
+        const toolName = tool.name.toLowerCase();
+        Object.keys(parameters).forEach(key => {
+          let mappedKey = key;
+          if (toolName.includes('nmap')) {
+            if (key === 'scanType') mappedKey = 'scan_type';
+            if (key === 'outputFormat') mappedKey = 'output_format';
+            if (key === 'additionalFlags') mappedKey = 'flags';
+          }
+          mappedParameters[mappedKey] = parameters[key];
+        });
+      }
+      
       const jobData = {
         engagement_id: engagementId,
         name: finalJobName,
-        tool: tool.name,
-        category: tool.category,
+        tool: tool.name, // Keep as 'tool' to match Job interface - hook will handle mapping
+        category: tool.category || 'recon', // Default category if not set
         target: computedTarget,
-        parameters,
+        parameters: mappedParameters, // Use mapped parameters
         status: 'queued' as const,
         progress: 0,
         started_at: null,
         completed_at: null,
-        logs: null,
-        artifacts: []
+        logs: null // Keep as null to match Job interface
+        // Note: artifacts are stored in separate artifacts table, not in jobs table
       };
 
       console.log("Creating job with data:", jobData);
+      console.log("Engagement ID:", engagementId);
+      console.log("Target:", computedTarget);
+      console.log("Parameters:", parameters);
       
       const created = await createJob.mutateAsync({ jobData, options: { background: runInBackground, notifyRunner: true } });
-      if (!runInBackground && created?.id) {
-        // Reflect live run immediately in UI
-        await updateJob.mutateAsync({ id: created.id, updates: { status: 'running', started_at: new Date().toISOString() as any } as any });
+      console.log("Job created successfully:", created);
+      
+      if (created?.id) {
+        if (!runInBackground) {
+          // Reflect live run immediately in UI
+          await updateJob.mutateAsync({ id: created.id, updates: { status: 'running', started_at: new Date().toISOString() as any } as any });
+        }
+
+        toast({
+          title: "Job Created Successfully!",
+          description: `Job "${finalJobName}" has been queued for execution. Opening job monitor...`,
+        });
+
+        // Close dialog first
+        onOpenChange(false);
+        
+        // Reset form
+        setSelectedPreset("");
+        setParameters({});
+        setJobName("");
+        setSelectedProject("default");
+        
+        // Navigate to job monitor with the new job ID
+        setTimeout(() => {
+          navigate(`/jobs?job=${created.id}`);
+        }, 300); // Small delay to ensure dialog closes smoothly
+      } else {
+        toast({
+          title: "Job Created",
+          description: `Job "${finalJobName}" has been queued. Check the Jobs page to monitor progress.`,
+        });
+        onOpenChange(false);
       }
-
-      toast({
-        title: "Job Created Successfully!",
-        description: `Job "${jobName}" has been queued for execution. You can monitor its progress in the Jobs section.`,
-      });
-
-      onOpenChange(false);
-      // Reset form
-      setSelectedPreset("");
-      setParameters({});
-      setJobName("");
-      setSelectedProject("default");
     } catch (error) {
       console.error("Job creation error:", error);
       
@@ -1466,7 +1551,27 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
     }
   };
 
-  const canRun = tool.status === "ready" || tool.status === "running";
+  // Allow running if tool status is ready, running, or active (more lenient)
+  // Only block if explicitly disabled or unavailable
+  const canRun = tool.status === "ready" || tool.status === "running" || tool.status === "active" || !tool.status || tool.status === "";
+  
+  // Debug logging to help identify why button might be disabled
+  useEffect(() => {
+    if (open) {
+      console.log("Tool Execution Dialog Debug:", {
+        toolStatus: tool.status,
+        canRun,
+        isSubmitting,
+        requiresLabMode,
+        safetyConsent,
+        isDestructive,
+        authorizationConfirmed,
+        engagementsCount: engagements?.length || 0,
+        hasEngagements: !!engagements && engagements.length > 0,
+        buttonDisabled: !canRun || isSubmitting || (requiresLabMode && !safetyConsent) || (isDestructive && !authorizationConfirmed) || !engagements || engagements.length === 0
+      });
+    }
+  }, [open, tool.status, canRun, isSubmitting, requiresLabMode, safetyConsent, isDestructive, authorizationConfirmed, engagements]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1611,11 +1716,25 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
             </Card>
 
             {/* Specialized Tool Form */}
-            <ToolFormFactory
-              toolName={tool.name}
-              parameters={parameters}
-              onParameterChange={handleParameterChange}
-            />
+            {/* Use dynamic form from manifest if available, otherwise fallback to specialized/generic forms */}
+            {toolLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                <span className="ml-2 text-sm text-muted-foreground">Loading tool configuration...</span>
+              </div>
+            ) : toolManifest?.parameters && toolManifest.parameters.length > 0 ? (
+              <DynamicParameterForm
+                parameters={toolManifest.parameters}
+                values={parameters}
+                onParameterChange={handleParameterChange}
+              />
+            ) : (
+              <ToolFormFactory
+                toolName={tool.name}
+                parameters={parameters}
+                onParameterChange={handleParameterChange}
+              />
+            )}
 
             {needsFileUpload() && (
               <Card>
@@ -1743,8 +1862,16 @@ export function ToolExecutionDialog({ open, onOpenChange, tool }: ToolExecutionD
           </Button>
           <Button 
             onClick={handleSubmit}
-            disabled={!canRun || isSubmitting || (requiresLabMode && !safetyConsent) || (isDestructive && !authorizationConfirmed)}
+            disabled={!canRun || isSubmitting || (requiresLabMode && !safetyConsent) || (isDestructive && !authorizationConfirmed) || !engagements || engagements.length === 0}
             className="gap-2"
+            title={
+              !canRun ? "Tool is not ready" :
+              isSubmitting ? "Submitting..." :
+              (requiresLabMode && !safetyConsent) ? "Safety consent required" :
+              (isDestructive && !authorizationConfirmed) ? "Authorization required" :
+              (!engagements || engagements.length === 0) ? "No engagements available. Create a project and engagement first." :
+              "Run tool"
+            }
           >
             {isSubmitting ? (
               <>

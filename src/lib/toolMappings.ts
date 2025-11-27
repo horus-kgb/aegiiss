@@ -2,6 +2,11 @@
 // Only recognizable tools are disguised with Greek letter code names
 // This file should only be modified by authorized personnel
 
+import { 
+  Target, Search, Globe, Database, Key, Wifi, Terminal, Bug, Lock, Activity, Shield,
+  LucideIcon
+} from "lucide-react";
+
 export interface ToolMapping {
   displayName: string;
   internalName: string;
@@ -80,6 +85,23 @@ export const getToolDisplayName = (internalName: string): string => {
 // Helper function to get full tool mapping
 export const getToolMapping = (internalName: string): ToolMapping | null => {
   return toolMappings[internalName] || null;
+};
+
+// Icon mapping for tools
+export const getToolIcon = (toolName: string): LucideIcon => {
+  const name = toolName.toLowerCase();
+  if (name.includes('nmap') || name.includes('masscan')) return Target;
+  if (name.includes('nuclei') || name.includes('nikto')) return Bug;
+  if (name.includes('sqlmap')) return Database;
+  if (name.includes('amass') || name.includes('subfinder') || name.includes('harvester') || name.includes('theharvester')) return Globe;
+  if (name.includes('metasploit')) return Terminal;
+  if (name.includes('hydra')) return Key;
+  if (name.includes('hashcat')) return Lock;
+  if (name.includes('bettercap')) return Wifi;
+  if (name.includes('shodan') || name.includes('recon')) return Search;
+  if (name.includes('suricata') || name.includes('zeek')) return Activity;
+  if (name.includes('trivy')) return Shield;
+  return Target; // Default icon
 };
 
 // Helper function to get internal name from display name

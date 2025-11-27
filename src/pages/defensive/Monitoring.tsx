@@ -3,16 +3,20 @@ import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Search, Eye, Activity, Database, Filter, Settings, AlertTriangle, Shield } from "lucide-react";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useTools } from "@/hooks/useTools";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
 
 const Monitoring = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -21,49 +25,66 @@ const Monitoring = () => {
     tool: any;
   }>({ open: false, tool: null });
 
-  const monitoringTools = [
-    {
-      name: "SIEM Dashboard",
-      description: "Security Information and Event Management platform for real-time monitoring",
-      icon: Eye,
-      category: "monitoring",
-      version: "2.1.0",
-      lastUsed: "2024-01-15",
-      status: "active"
-    },
-    {
-      name: "Network Monitor",
-      description: "Real-time network traffic analysis and anomaly detection",
-      icon: Activity,
-      category: "monitoring",
-      version: "2.5.0",
-      lastUsed: "2024-01-12",
-      status: "active"
-    },
-    {
-      name: "Log Analyzer",
-      description: "Advanced log analysis and correlation engine",
-      icon: Database,
-      category: "monitoring",
-      version: "1.9.3",
-      lastUsed: "2024-01-11",
-      status: "active"
-    },
-    {
-      name: "Endpoint Detection",
-      description: "Advanced endpoint detection and response system",
-      icon: Shield,
-      category: "monitoring",
-      version: "2.3.4",
-      lastUsed: "2024-01-09",
-      status: "active"
-    }
-  ];
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format - filter for monitoring tools
+  const monitoringTools = useMemo(() => {
+    if (!tools) return [];
+    
+    return tools
+      .filter(tool => {
+        // Show monitoring tools
+        return (tool.category || '') === 'monitoring';
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: mapping?.description || 
+                      manifest?.parameters?.find((p: any) => p.name === 'target' || p.name === 'interface')?.description || 
+                      `${tool.name} monitoring tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'monitoring',
+          version: "1.0.0",
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Tools", count: monitoringTools.length },
     { id: "monitoring", name: "Monitoring", count: monitoringTools.filter(t => t.category === "monitoring").length }
-  ];
+  ], [monitoringTools]);
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const filteredTools = monitoringTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -74,7 +95,7 @@ const Monitoring = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -82,9 +103,16 @@ const Monitoring = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">

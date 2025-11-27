@@ -476,8 +476,10 @@ export async function parseToolOutput(
   parserName: string,
   filePath: string
 ): Promise<Finding[]> {
-  switch (parserName.toLowerCase()) {
+  const normalized = parserName.toLowerCase().replace(/-/g, '');
+  switch (normalized) {
     case 'nmap':
+    case 'nmapxml':
       return parseNmapOutput(filePath);
     case 'nuclei':
       return parseNucleiOutput(filePath);
@@ -496,4 +498,12 @@ export async function parseToolOutput(
       return [];
   }
 }
+
+
+
+
+
+
+
+
 

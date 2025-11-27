@@ -4,16 +4,55 @@
  */
 
 import express from 'express';
+import cors from 'cors';
 import { v4 as uuidv4 } from 'uuid';
 import { Queue } from 'bullmq';
-import { getRedisConfig } from './config.js';
+import rateLimit from 'express-rate-limit';
+import { getRedisConfig, getRunnerAllowedOrigins } from './config.js';
 import { logger } from './logger.js';
 import { killJob } from './worker.js';
-import { pauseJobContainer, resumeJobContainer } from './docker.js';
+import { pauseJobContainer, resumeJobContainer, pingDocker } from './docker.js';
 import { supabase } from './supabase.js';
 
 const app = express();
+const allowedOrigins = getRunnerAllowedOrigins()
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+const corsOptions = {
+  origin: allowedOrigins.includes('*') ? '*' : allowedOrigins,
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: false,
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 app.use(express.json());
+
+// Rate limiting middleware
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per windowMs
+  message: 'Too many requests, please try again later.',
+  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  skip: (req) => {
+    // Skip rate limiting for health checks
+    return req.path === '/health';
+  },
+});
+
+const jobCreationLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // Limit to 10 jobs per minute per IP
+  message: 'Too many job creation requests, please slow down.',
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Apply rate limiting to all API routes
+app.use('/api/', apiLimiter);
 
 // Redis connection for queue
 const redisConfig = {
@@ -25,11 +64,143 @@ const redisConfig = {
 
 const jobQueue = new Queue('aegis-jobs', { connection: redisConfig });
 
+type ComponentStatus = 'ok' | 'degraded' | 'down';
+
+interface ComponentHealth {
+  status: ComponentStatus;
+  latencyMs?: number;
+  error?: string;
+}
+
+interface HealthSnapshot {
+  status: ComponentStatus;
+  timestamp: string;
+  uptimeSeconds: number;
+  redis: ComponentHealth;
+  docker: ComponentHealth;
+  supabase: ComponentHealth;
+  queue?: Record<string, number>;
+}
+
+const statusWeight = (status: ComponentStatus) => {
+  if (status === 'down') return 2;
+  if (status === 'degraded') return 1;
+  return 0;
+};
+
+async function checkRedisHealth(): Promise<ComponentHealth> {
+  const start = Date.now();
+  try {
+    const client = await jobQueue.client;
+    await client.ping();
+    return { status: 'ok', latencyMs: Date.now() - start };
+  } catch (error) {
+    logger.warn(`Redis health check failed: ${error}`);
+    return {
+      status: 'down',
+      error: error instanceof Error ? error.message : 'Unknown Redis error',
+    };
+  }
+}
+
+async function checkSupabaseHealth(): Promise<ComponentHealth> {
+  const start = Date.now();
+  try {
+    const { error } = await supabase
+      .from('jobs')
+      .select('id', { head: true, count: 'estimated' })
+      .limit(1);
+    if (error) {
+      throw error;
+    }
+    return { status: 'ok', latencyMs: Date.now() - start };
+  } catch (error) {
+    logger.warn(`Supabase health check failed: ${error}`);
+    return {
+      status: 'degraded',
+      error: error instanceof Error ? error.message : 'Unknown Supabase error',
+    };
+  }
+}
+
+async function checkDockerHealth(): Promise<ComponentHealth> {
+  const start = Date.now();
+  try {
+    await pingDocker();
+    return { status: 'ok', latencyMs: Date.now() - start };
+  } catch (error) {
+    logger.warn(`Docker health check failed: ${error}`);
+    return {
+      status: 'down',
+      error: error instanceof Error ? error.message : 'Unknown Docker error',
+    };
+  }
+}
+
+async function getQueueCounts(): Promise<Record<string, number> | undefined> {
+  try {
+    return await jobQueue.getJobCounts('waiting', 'active', 'delayed', 'completed', 'failed');
+  } catch (error) {
+    logger.warn(`Failed to get queue counts: ${error}`);
+    return undefined;
+  }
+}
+
+async function getRunnerHealthSnapshot(): Promise<HealthSnapshot> {
+  const [redis, docker, supabaseHealth, queue] = await Promise.all([
+    checkRedisHealth(),
+    checkDockerHealth(),
+    checkSupabaseHealth(),
+    getQueueCounts(),
+  ]);
+
+  const components = [redis, docker, supabaseHealth];
+  const overallWeight = Math.max(...components.map(component => statusWeight(component.status)));
+  const status: ComponentStatus = overallWeight === 0 ? 'ok' : overallWeight === 1 ? 'degraded' : 'down';
+
+  return {
+    status,
+    timestamp: new Date().toISOString(),
+    uptimeSeconds: Math.round(process.uptime()),
+    redis,
+    docker,
+    supabase: supabaseHealth,
+    queue,
+  };
+}
+
+async function sendHealthSnapshot(res: express.Response) {
+  try {
+    const snapshot = await getRunnerHealthSnapshot();
+    const statusCode = snapshot.status === 'ok' ? 200 : 503;
+    return res.status(statusCode).json(snapshot);
+  } catch (error) {
+    logger.error(`Failed to collect health snapshot: ${error}`);
+    return res.status(500).json({
+      status: 'down',
+      timestamp: new Date().toISOString(),
+      error: error instanceof Error ? error.message : 'Unknown health error',
+    });
+  }
+}
+
 /**
- * Health check endpoint
+ * Health check endpoints
  */
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'aegis-tool-runner' });
+app.get('/health/live', (_req, res) => {
+  res.json({
+    status: 'ok',
+    uptimeSeconds: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/health/ready', async (_req, res) => {
+  await sendHealthSnapshot(res);
+});
+
+app.get('/health', async (_req, res) => {
+  await sendHealthSnapshot(res);
 });
 
 /**
@@ -62,7 +233,7 @@ app.get('/api/jobs', async (_req, res) => {
  * - Authorization artifact exists for destructive tools
  * - Target is within engagement scope
  */
-app.post('/api/jobs', async (req, res) => {
+app.post('/api/jobs', jobCreationLimiter, async (req, res) => {
   try {
     const { jobId, engagementId, toolName, target, parameters } = req.body;
 
@@ -75,7 +246,7 @@ app.post('/api/jobs', async (req, res) => {
       .from('engagements')
       .select('lab_mode, authorization_required, scope_yaml')
       .eq('id', engagementId)
-      .single();
+      .single() as { data: { lab_mode: boolean; authorization_required: boolean; scope_yaml: string } | null; error: any };
 
     if (engagementError || !engagement) {
       return res.status(404).json({ error: 'Engagement not found' });
@@ -86,7 +257,7 @@ app.post('/api/jobs', async (req, res) => {
       .from('tools')
       .select('manifest_yaml')
       .eq('name', toolName)
-      .single();
+      .single() as { data: { manifest_yaml: string } | null; error: any };
 
     if (toolError || !tool) {
       return res.status(404).json({ error: `Tool not found: ${toolName}` });
@@ -158,13 +329,46 @@ app.post('/api/jobs', async (req, res) => {
  * POST /api/tools/:tool
  * Body: { engagementId, target, flags?: string, parameters?: object, name?: string }
  */
-app.post('/api/tools/:tool', async (req, res) => {
+app.post('/api/tools/:tool', jobCreationLimiter, async (req, res) => {
   try {
     const toolName = String(req.params.tool || '').toLowerCase();
-    const { engagementId, target, flags, parameters = {}, name } = req.body || {};
+    const { jobId, engagementId, target, flags, parameters = {}, name } = req.body || {};
 
+    // If jobId is provided, the job already exists in DB - just queue it
+    if (jobId) {
+      // Verify job exists and get its details
+      const { data: existingJob, error: jobError } = await supabase
+        .from('jobs')
+        .select('engagement_id, tool_name, target, parameters')
+        .eq('id', jobId)
+        .single() as { data: any; error: any };
+
+      if (jobError || !existingJob) {
+        return res.status(404).json({ error: 'Job not found', message: 'The job ID provided does not exist' });
+      }
+
+      // Queue the existing job
+      await jobQueue.add('execute-tool', {
+        jobId,
+        engagementId: existingJob.engagement_id,
+        toolName: existingJob.tool_name,
+        target: existingJob.target,
+        parameters: existingJob.parameters || {},
+      }, {
+        jobId,
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: 2000,
+        },
+      });
+
+      return res.json({ success: true, jobId, status: 'queued' });
+    }
+
+    // Legacy path: create job if jobId not provided (for backward compatibility)
     if (!engagementId || !target) {
-      return res.status(400).json({ error: 'Missing required fields', message: 'engagementId and target are required' });
+      return res.status(400).json({ error: 'Missing required fields', message: 'jobId or (engagementId and target) are required' });
     }
 
     // Normalize tool display name to match UI names where applicable
@@ -174,7 +378,7 @@ app.post('/api/tools/:tool', async (req, res) => {
       : toolName === 'zeek' ? 'Zeek'
       : toolName;
 
-    const jobId = uuidv4();
+    const newJobId = uuidv4();
 
     // Insert job into DB
     const insertParams = { ...(parameters || {}) } as Record<string, unknown>;
@@ -183,41 +387,47 @@ app.post('/api/tools/:tool', async (req, res) => {
     const { error: insertError } = await supabase
       .from('jobs')
       .insert({
-        id: jobId,
+        id: newJobId,
         engagement_id: engagementId,
         name: name || `${toolDisplay} - ${new Date().toISOString()}`,
-        tool: toolDisplay,
+        tool_name: toolDisplay,
         category: ['zeek'].includes(toolName) ? 'defensive' : 'offensive',
         target,
         parameters: insertParams,
         status: 'queued',
         progress: 0,
-      });
+        created_by: '00000000-0000-0000-0000-000000000000', // Placeholder - should be provided by frontend
+      } as any);
 
     if (insertError) {
       return res.status(500).json({ error: 'Failed to create job', message: insertError.message });
     }
 
-    // Queue job
+    // Queue job with retry configuration
     await jobQueue.add('execute-tool', {
-      jobId,
+      jobId: newJobId,
       engagementId,
       toolName: toolDisplay,
       target,
       parameters: insertParams,
     }, {
-      jobId,
-      attempts: 1,
+      jobId: newJobId,
+      attempts: 3,
+      backoff: {
+        type: 'exponential',
+        delay: 2000,
+      },
     });
 
-    return res.json({ success: true, jobId, status: 'queued' });
+    return res.json({ success: true, jobId: newJobId, status: 'queued' });
   } catch (error) {
+    logger.error(`Failed to queue tool job: ${error}`);
     return res.status(500).json({ error: 'Failed to create tool job', message: error instanceof Error ? error.message : 'Unknown error' });
   }
 });
 
 /**
- * SSE stream of job updates
+ * SSE stream of job updates using Redis pub/sub for true real-time
  * GET /api/jobs/:id/stream
  */
 app.get('/api/jobs/:id/stream', async (req, res) => {
@@ -225,39 +435,136 @@ app.get('/api/jobs/:id/stream', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // Disable nginx buffering
   res.flushHeaders?.();
 
   let closed = false;
-  req.on('close', () => { closed = true; });
+  const cleanup = async () => {
+    if (closed) return;
+    closed = true;
+    try {
+      const { removeSubscriber } = await import('./realtime.js');
+      await removeSubscriber(id);
+    } catch (error) {
+      logger.warn(`Failed to cleanup subscriber for ${id}: ${error}`);
+    }
+  };
+  
+  req.on('close', cleanup);
+  req.on('aborted', cleanup);
 
   const sendEvent = (event: string, data: unknown) => {
-    res.write(`event: ${event}\n`);
-    res.write(`data: ${JSON.stringify(data)}\n\n`);
+    if (closed) return;
+    try {
+      res.write(`event: ${event}\n`);
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+      // Force flush to send immediately
+      if (res.flush) res.flush();
+    } catch (error) {
+      // Client disconnected
+      closed = true;
+    }
   };
 
-  // Initial send
+  // Send initial job state
   try {
-    const { data: job } = await supabase.from('jobs').select('*').eq('id', id).single();
-    if (job) sendEvent('status', job);
-  } catch {}
-
-  // Poll for updates every 2s
-  const interval = setInterval(async () => {
-    if (closed) {
-      clearInterval(interval);
-      return res.end();
-    }
-    try {
-      const { data: job } = await supabase.from('jobs').select('*').eq('id', id).single();
-      if (job) {
-        sendEvent('status', job);
-        if (['completed','failed','cancelled'].includes(job.status)) {
-          clearInterval(interval);
-          return res.end();
-        }
+    const { data: job } = await supabase.from('jobs').select('*').eq('id', id).single() as { data: any };
+    if (job) {
+      sendEvent('status', job);
+      // Also send progress separately if available
+      if (job.progress !== undefined && job.progress !== null) {
+        sendEvent('progress', { progress: job.progress });
       }
-    } catch {}
-  }, 2000);
+    }
+  } catch (error) {
+    logger.warn(`Failed to fetch initial job state for ${id}: ${error}`);
+  }
+
+  // Subscribe to Redis pub/sub for real-time updates
+  try {
+    const { getSubscriber } = await import('./realtime.js');
+    const subscriber = await getSubscriber(id);
+    
+    // Set up message handler
+    subscriber.on('message', (channel, message) => {
+      if (closed) return;
+      try {
+        const update = JSON.parse(message);
+        
+        // If update contains full job data, send it
+        if (update.job) {
+          sendEvent('status', update.job);
+          // Close stream if job is finished
+          if (['completed', 'failed', 'cancelled'].includes(update.job.status)) {
+            cleanup();
+            res.end();
+            return;
+          }
+        }
+        
+        // Send individual updates
+        if (update.log) {
+          sendEvent('log', { log: update.log });
+        }
+        if (update.progress !== undefined) {
+          sendEvent('progress', { progress: update.progress });
+        }
+        if (update.status) {
+          sendEvent('status', { status: update.status });
+        }
+      } catch (error) {
+        logger.warn(`Failed to parse Redis message for job ${id}: ${error}`);
+      }
+    });
+
+    // Fallback: Still poll database every 2 seconds as backup (in case Redis fails)
+    const fallbackInterval = setInterval(async () => {
+      if (closed) {
+        clearInterval(fallbackInterval);
+        return;
+      }
+      try {
+        const { data: job } = await supabase.from('jobs').select('*').eq('id', id).single() as { data: any };
+        if (job) {
+          // Send status update
+          sendEvent('status', job);
+          // Send progress if available
+          if (job.progress !== undefined && job.progress !== null) {
+            sendEvent('progress', { progress: job.progress });
+          }
+          // Close stream if job is finished
+          if (['completed', 'failed', 'cancelled'].includes(job.status)) {
+            clearInterval(fallbackInterval);
+            cleanup();
+            res.end();
+          }
+        }
+      } catch {}
+    }, 2000);
+  } catch (error) {
+    logger.error(`Failed to set up Redis subscriber for job ${id}: ${error}`);
+    // Fallback to polling if Redis fails
+    const interval = setInterval(async () => {
+      if (closed) {
+        clearInterval(interval);
+        return res.end();
+      }
+      try {
+        const { data: job } = await supabase.from('jobs').select('*').eq('id', id).single() as { data: any };
+        if (job) {
+          sendEvent('status', job);
+          // Send progress if available
+          if (job.progress !== undefined && job.progress !== null) {
+            sendEvent('progress', { progress: job.progress });
+          }
+          if (['completed','failed','cancelled'].includes(job.status)) {
+            clearInterval(interval);
+            return res.end();
+          }
+        }
+      } catch {}
+    }, 500);
+  }
 });
 
 /**
@@ -273,7 +580,7 @@ app.get('/api/jobs/:id', async (req, res) => {
       .from('jobs')
       .select('*')
       .eq('id', id)
-      .single();
+      .single() as { data: any; error: any };
 
     if (error || !job) {
       return res.status(404).json({ error: 'Job not found' });
@@ -283,13 +590,13 @@ app.get('/api/jobs/:id', async (req, res) => {
     const { data: artifacts } = await supabase
       .from('artifacts')
       .select('*')
-      .eq('job_id', id);
+      .eq('job_id', id) as { data: any };
 
     // Get findings
     const { data: findings } = await supabase
       .from('findings')
       .select('*')
-      .eq('job_id', id);
+      .eq('job_id', id) as { data: any };
 
     res.json({
       ...job,
@@ -322,14 +629,15 @@ app.post('/api/telemetry/ingest', async (req, res) => {
     
     const telemetryId = await ingestTelemetryEvent(
       {
-        source,
-        event_type,
+        source: source as any, // Type assertion - source validated at runtime
+        eventType: event_type,
         payload,
         timestamp: new Date(),
       },
-      undefined, // org_id - would extract from engagement
-      engagement_id,
-      job_id
+      {
+        engagementId: engagement_id,
+        jobId: job_id,
+      }
     );
 
     res.json({
@@ -431,7 +739,7 @@ app.post('/api/jobs/:id/kill', async (req, res) => {
       .from('jobs')
       .select('status, created_by')
       .eq('id', id)
-      .single();
+      .single() as { data: { status: string; created_by: string } | null; error: any };
 
     if (jobError || !job) {
       return res.status(404).json({ error: 'Job not found' });
@@ -454,7 +762,7 @@ app.post('/api/jobs/:id/kill', async (req, res) => {
       resource_type: 'job',
       resource_id: id,
       details: { job_id: id, killed_at: new Date().toISOString() },
-    });
+    } as any);
 
     res.json({
       success: true,
@@ -482,7 +790,7 @@ app.post('/api/jobs/:id/pause', async (req, res) => {
     // Pause container
     await pauseJobContainer(id);
     // Update status
-    await supabase.from('jobs').update({ status: 'paused' }).eq('id', id);
+    await (supabase.from('jobs') as any).update({ status: 'paused' }).eq('id', id);
     res.json({ success: true, message: 'Job paused' });
   } catch (error) {
     logger.error(`Failed to pause job: ${error}`);
@@ -500,7 +808,7 @@ app.post('/api/jobs/:id/resume', async (req, res) => {
     const { data: job, error } = await supabase.from('jobs').select('*').eq('id', id).single();
     if (error || !job) return res.status(404).json({ error: 'Job not found' });
     await resumeJobContainer(id);
-    await supabase.from('jobs').update({ status: 'running' }).eq('id', id);
+    await (supabase.from('jobs') as any).update({ status: 'running' }).eq('id', id);
     res.json({ success: true, message: 'Job resumed' });
   } catch (error) {
     logger.error(`Failed to resume job: ${error}`);
@@ -517,7 +825,7 @@ app.post('/api/jobs/:id/resume', async (req, res) => {
 app.post('/api/jobs/clear', async (_req, res) => {
   try {
     await jobQueue.drain(true);
-    await supabase.from('jobs').update({ status: 'cancelled', completed_at: new Date().toISOString() }).in('status', ['queued']);
+    await (supabase.from('jobs') as any).update({ status: 'cancelled', completed_at: new Date().toISOString() }).in('status', ['queued']);
     res.json({ success: true, message: 'Queue cleared' });
   } catch (error) {
     logger.error(`Failed to clear queue: ${error}`);
@@ -598,4 +906,3 @@ export function startApiServer(port: number = 3001) {
 
   return server;
 }
-

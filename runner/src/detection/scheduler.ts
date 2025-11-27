@@ -47,9 +47,9 @@ export async function scheduleValidationRun(
       test_config: config.test_config,
       status: 'pending',
       created_by: userId,
-    })
+    } as any)
     .select('id')
-    .single();
+    .single() as { data: { id: string } | null; error: any };
 
   if (error || !run) {
     throw new Error(`Failed to create validation run: ${error?.message || 'Unknown error'}`);

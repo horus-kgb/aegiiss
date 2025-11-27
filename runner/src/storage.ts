@@ -6,7 +6,6 @@
 import { supabase } from './supabase.js';
 import { getStorageBucket } from './config.js';
 import { logger } from './logger.js';
-import { readFile } from 'fs/promises';
 
 /**
  * Upload artifact file to Supabase Storage
@@ -15,26 +14,13 @@ import { readFile } from 'fs/promises';
 export async function uploadArtifactToStorage(
   jobId: string,
   fileName: string,
-  localPath: string,
+  fileContent: Buffer,
   mimeType: string
 ): Promise<string> {
   const bucket = getStorageBucket();
   const storagePath = `${jobId}/${fileName}`;
 
   try {
-    // Read file content
-    // Note: In production, you'd read from Docker volume mount
-    // For Phase 1, we accept a path and attempt to read
-    let fileContent: Buffer;
-    
-    try {
-      fileContent = await readFile(localPath);
-    } catch (error) {
-      // File might not exist yet (from Docker volume) - create empty placeholder
-      logger.warn(`File not found at ${localPath}, creating placeholder`, { jobId, fileName });
-      fileContent = Buffer.from(''); // Empty file for now
-    }
-
     // Upload to Supabase Storage
     const { data, error } = await supabase.storage
       .from(bucket)

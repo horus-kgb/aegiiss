@@ -5,7 +5,9 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { useJobs } from "@/hooks/useJobs";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { useJobs, useJobControl } from "@/hooks/useJobs";
+import { useToast } from "@/hooks/use-toast";
 import { 
   Clock, 
   Play, 
@@ -27,6 +29,8 @@ interface JobQueueProps {
 export function JobQueue({ onJobSelect }: JobQueueProps) {
   const { data: jobs, isLoading } = useJobs();
   const [selectedJob, setSelectedJob] = useState<string | null>(null);
+  const { toast } = useToast();
+  const { pauseJob, resumeJob, killJob, isPausing, isResuming, isKilling } = useJobControl();
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -144,31 +148,124 @@ export function JobQueue({ onJobSelect }: JobQueueProps) {
                     )}
 
                     <div className="flex items-center gap-2 mt-3">
-                      <Button variant="ghost" size="sm" onClick={(e) => e.stopPropagation()}>
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleJobClick(job.id);
+                        }}
+                      >
                         <Eye className="h-3 w-3 mr-1" />
                         View
                       </Button>
                       {job.status === "running" && (
-                        <Button variant="ghost" size="sm" onClick={async (e) => {
-                          e.stopPropagation();
-                          const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
-                          if (!runnerUrl) return;
-                          await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/pause`, { method: 'POST' });
-                        }}>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            pauseJob(job.id, {
+                              onSuccess: () => {
+                                toast({
+                                  title: "Job Paused",
+                                  description: `Job "${job.name}" has been paused.`,
+                                });
+                              },
+                              onError: (error: Error) => {
+                                toast({
+                                  title: "Failed to Pause",
+                                  description: error.message || "Could not pause the job.",
+                                  variant: "destructive",
+                                });
+                              },
+                            });
+                          }}
+                          disabled={isPausing}
+                        >
                           <Pause className="h-3 w-3 mr-1" />
-                          Pause
+                          {isPausing ? "Pausing..." : "Pause"}
                         </Button>
                       )}
-                      {job.status === "queued" && (
-                        <Button variant="ghost" size="sm" onClick={async (e) => {
-                          e.stopPropagation();
-                          const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
-                          if (!runnerUrl) return;
-                          await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/kill`, { method: 'POST' });
-                        }}>
-                          <Square className="h-3 w-3 mr-1" />
-                          Cancel
+                      {job.status === "paused" && (
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            resumeJob(job.id, {
+                              onSuccess: () => {
+                                toast({
+                                  title: "Job Resumed",
+                                  description: `Job "${job.name}" has been resumed.`,
+                                });
+                              },
+                              onError: (error: Error) => {
+                                toast({
+                                  title: "Failed to Resume",
+                                  description: error.message || "Could not resume the job.",
+                                  variant: "destructive",
+                                });
+                              },
+                            });
+                          }}
+                          disabled={isResuming}
+                        >
+                          <Play className="h-3 w-3 mr-1" />
+                          {isResuming ? "Resuming..." : "Resume"}
                         </Button>
+                      )}
+                      {(job.status === "queued" || job.status === "running" || job.status === "paused") && (
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={(e) => e.stopPropagation()}
+                              disabled={isKilling}
+                            >
+                              <Square className="h-3 w-3 mr-1" />
+                              {isKilling ? "Stopping..." : job.status === "queued" ? "Cancel" : "Stop"}
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>
+                                {job.status === "queued" ? "Cancel Job?" : "Stop Job?"}
+                              </AlertDialogTitle>
+                              <AlertDialogDescription>
+                                {job.status === "queued" 
+                                  ? `Are you sure you want to cancel "${job.name}"? This action cannot be undone.`
+                                  : `Are you sure you want to stop "${job.name}"? This will terminate the job immediately.`}
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel onClick={(e) => e.stopPropagation()}>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  killJob(job.id, {
+                                    onSuccess: () => {
+                                      toast({
+                                        title: job.status === "queued" ? "Job Cancelled" : "Job Stopped",
+                                        description: `Job "${job.name}" has been ${job.status === "queued" ? "cancelled" : "stopped"}.`,
+                                      });
+                                    },
+                                    onError: (error: Error) => {
+                                      toast({
+                                        title: "Operation Failed",
+                                        description: error.message || "Could not complete the operation.",
+                                        variant: "destructive",
+                                      });
+                                    },
+                                  });
+                                }}
+                              >
+                                {job.status === "queued" ? "Yes, Cancel" : "Yes, Stop"}
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       )}
                     </div>
                   </div>
@@ -221,12 +318,26 @@ export function JobQueue({ onJobSelect }: JobQueueProps) {
                     </div>
 
                     <div className="flex items-center gap-2 mt-2">
-                      <Button variant="ghost" size="sm" onClick={(e) => e.stopPropagation()}>
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleJobClick(job.id);
+                        }}
+                      >
                         <Eye className="h-3 w-3 mr-1" />
                         View
                       </Button>
                       {job.artifacts && job.artifacts.length > 0 && (
-                        <Button variant="ghost" size="sm" onClick={(e) => e.stopPropagation()}>
+                        <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // TODO: Implement artifact download
+                          }}
+                        >
                           <Download className="h-3 w-3 mr-1" />
                           Download
                         </Button>

@@ -3,16 +3,20 @@ import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Search, Radar, Globe, Network, Target, Settings, Filter, Eye } from "lucide-react";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useTools } from "@/hooks/useTools";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
 
 const Reconnaissance = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -21,89 +25,82 @@ const Reconnaissance = () => {
     tool: any;
   }>({ open: false, tool: null });
 
-  const reconTools = [
-    {
-      name: "Nmap",
-      description: "Network discovery and security auditing tool",
-      icon: Network,
-      category: "network",
-      version: "7.94",
-      lastUsed: "2024-01-15",
-      status: "active"
-    },
-    {
-      name: "Shodan",
-      description: "Internet-connected device search engine",
-      icon: Globe,
-      category: "osint",
-      version: "1.28.0",
-      lastUsed: "2024-01-14",
-      status: "active"
-    },
-    {
-      name: "Subfinder",
-      description: "Subdomain discovery tool for passive reconnaissance",
-      icon: Search,
-      category: "subdomain",
-      version: "2.6.3",
-      lastUsed: "2024-01-13",
-      status: "active"
-    },
-    {
-      name: "Amass",
-      description: "In-depth DNS enumeration and network mapping",
-      icon: Radar,
-      category: "subdomain",
-      version: "4.2.0",
-      lastUsed: "2024-01-12",
-      status: "active"
-    },
-    {
-      name: "TheHarvester",
-      description: "Email, subdomain and people names harvester",
-      icon: Search,
-      category: "osint",
-      version: "4.5.1",
-      lastUsed: "2024-01-11",
-      status: "active"
-    },
-    {
-      name: "Masscan",
-      description: "High-speed TCP port scanner",
-      icon: Target,
-      category: "network",
-      version: "1.3.2",
-      lastUsed: "2024-01-10",
-      status: "active"
-    },
-    {
-      name: "DNSRecon",
-      description: "DNS enumeration and network reconnaissance",
-      icon: Network,
-      category: "dns",
-      version: "1.1.6",
-      lastUsed: "2024-01-09",
-      status: "active"
-    },
-    {
-      name: "Recon-ng",
-      description: "Web reconnaissance framework with modules",
-      icon: Eye,
-      category: "framework",
-      version: "5.1.2",
-      lastUsed: "2024-01-08",
-      status: "active"
-    }
-  ];
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format - filter for reconnaissance tools
+  // Deduplicate by tool name (case-insensitive) to avoid showing duplicates
+  const reconTools = useMemo(() => {
+    if (!tools) return [];
+    
+    const seen = new Set<string>();
+    return tools
+      .filter(tool => {
+        // Show reconnaissance-related tools (recon, network, osint, subdomain, dns)
+        const reconCategories = ['recon', 'network', 'osint', 'subdomain', 'dns'];
+        return reconCategories.includes(tool.category || '');
+      })
+      .filter(tool => {
+        // Deduplicate by name (case-insensitive)
+        const nameKey = tool.name.toLowerCase();
+        if (seen.has(nameKey)) {
+          return false; // Skip duplicate
+        }
+        seen.add(nameKey);
+        return true;
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: mapping?.description || 
+                      manifest?.parameters?.find((p: any) => p.name === 'target' || p.name === 'domain')?.description || 
+                      `${tool.name} reconnaissance tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'recon',
+          version: "1.0.0",
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Tools", count: reconTools.length },
     { id: "network", name: "Network", count: reconTools.filter(t => t.category === "network").length },
     { id: "osint", name: "OSINT", count: reconTools.filter(t => t.category === "osint").length },
     { id: "subdomain", name: "Subdomain", count: reconTools.filter(t => t.category === "subdomain").length },
     { id: "dns", name: "DNS", count: reconTools.filter(t => t.category === "dns").length },
-    { id: "framework", name: "Framework", count: reconTools.filter(t => t.category === "framework").length }
-  ];
+    { id: "recon", name: "Reconnaissance", count: reconTools.filter(t => t.category === "recon").length },
+  ], [reconTools]);
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const filteredTools = reconTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -114,7 +111,7 @@ const Reconnaissance = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -122,9 +119,16 @@ const Reconnaissance = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">

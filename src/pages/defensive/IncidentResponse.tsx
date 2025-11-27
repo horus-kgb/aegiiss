@@ -3,16 +3,20 @@ import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Search, AlertTriangle, Activity, Filter, Settings, Shield, Clock, Users } from "lucide-react";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useTools } from "@/hooks/useTools";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
 
 const IncidentResponse = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -21,52 +25,66 @@ const IncidentResponse = () => {
     tool: any;
   }>({ open: false, tool: null });
 
-  const incidentResponseTools = [
-    {
-      name: "Incident Response Platform",
-      description: "Comprehensive incident response and case management system",
-      icon: AlertTriangle,
-      category: "incident-response",
-      version: "3.0.1",
-      lastUsed: "2024-01-13",
-      status: "active"
-    },
-    {
-      name: "Threat Intelligence Feed",
-      description: "Real-time threat intelligence and indicator management",
-      icon: Shield,
-      category: "intelligence",
-      version: "2.4.2",
-      lastUsed: "2024-01-12",
-      status: "active"
-    },
-    {
-      name: "Communication Hub",
-      description: "Secure communication platform for incident coordination",
-      icon: Users,
-      category: "communication",
-      version: "1.8.5",
-      lastUsed: "2024-01-11",
-      status: "active"
-    },
-    {
-      name: "Evidence Collection",
-      description: "Automated evidence collection and preservation system",
-      icon: Activity,
-      category: "evidence",
-      version: "2.1.3",
-      lastUsed: "2024-01-10",
-      status: "active"
-    }
-  ];
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format - filter for incident response tools
+  const incidentResponseTools = useMemo(() => {
+    if (!tools) return [];
+    
+    return tools
+      .filter(tool => {
+        // Show incident response tools
+        return (tool.category || '') === 'incident-response';
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: mapping?.description || 
+                      manifest?.parameters?.find((p: any) => p.name === 'target')?.description || 
+                      `${tool.name} incident response tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'incident-response',
+          version: "1.0.0",
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Tools", count: incidentResponseTools.length },
     { id: "incident-response", name: "Incident Response", count: incidentResponseTools.filter(t => t.category === "incident-response").length },
-    { id: "intelligence", name: "Intelligence", count: incidentResponseTools.filter(t => t.category === "intelligence").length },
-    { id: "communication", name: "Communication", count: incidentResponseTools.filter(t => t.category === "communication").length },
-    { id: "evidence", name: "Evidence", count: incidentResponseTools.filter(t => t.category === "evidence").length }
-  ];
+  ], [incidentResponseTools]);
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const filteredTools = incidentResponseTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -77,7 +95,7 @@ const IncidentResponse = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -85,9 +103,16 @@ const IncidentResponse = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">

@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { 
   Play,
   Pause, 
@@ -11,10 +12,14 @@ import {
   Clock,
   Target,
   Shield,
-  Workflow
+  Workflow,
+  Eye
 } from "lucide-react";
-import { useJobs } from "@/hooks/useJobs";
+import { useJobs, useJobControl } from "@/hooks/useJobs";
+import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
+import { useNavigate } from "react-router-dom";
+import { cn } from "@/lib/utils";
 
 
 const getCategoryIcon = (category: string) => {
@@ -43,9 +48,26 @@ const getStatusBadge = (status: string) => {
   }
 };
 
-export function ActiveJobs() {
+interface ActiveJobsProps {
+  onJobClick?: (jobId: string) => void;
+}
+
+export function ActiveJobs({ onJobClick }: ActiveJobsProps = {}) {
   const { data: allJobs = [] } = useJobs();
-  const activeJobs = allJobs.filter(job => ['running', 'queued'].includes(job.status));
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const { pauseJob, resumeJob, killJob, isPausing, isResuming, isKilling } = useJobControl();
+  const activeJobs = allJobs.filter(job => ['running', 'queued', 'paused'].includes(job.status));
+  
+  const handleJobClick = (jobId: string) => {
+    if (onJobClick) {
+      onJobClick(jobId);
+    } else {
+      // Navigate to jobs page with job selected
+      navigate(`/jobs?job=${jobId}`);
+    }
+  };
+  
   return (
     <Card className="col-span-1">
       <CardHeader>
@@ -63,7 +85,10 @@ export function ActiveJobs() {
             {activeJobs.map((job) => (
               <div 
                 key={job.id}
-                className="p-4 rounded-lg border border-border bg-card hover:bg-muted/20 transition-colors group"
+                className={cn(
+                  "p-4 rounded-lg border border-border bg-card hover:bg-muted/20 transition-colors group cursor-pointer"
+                )}
+                onClick={() => handleJobClick(job.id)}
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
@@ -76,8 +101,13 @@ export function ActiveJobs() {
                       variant="ghost" 
                       size="icon-sm"
                       className="opacity-0 group-hover:opacity-100 transition-opacity"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleJobClick(job.id);
+                      }}
+                      title="View job details"
                     >
-                      <ExternalLink className="h-3 w-3" />
+                      <Eye className="h-3 w-3" />
                     </Button>
                   </div>
                 </div>
@@ -114,34 +144,120 @@ export function ActiveJobs() {
                 )}
 
                 <div className="flex items-center justify-end gap-1 mt-3">
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleJobClick(job.id);
+                    }}
+                    title="View job details"
+                  >
+                    <Eye className="h-3 w-3 mr-1" />
+                    View
+                  </Button>
                   {job.status === "running" && (
-                    <Button variant="outline" size="sm" onClick={async () => {
-                      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
-                      if (!runnerUrl) return;
-                      await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/pause`, { method: 'POST' });
-                    }}>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        pauseJob(job.id, {
+                          onSuccess: () => {
+                            toast({
+                              title: "Job Paused",
+                              description: `Job "${job.name}" has been paused.`,
+                            });
+                          },
+                          onError: (error: Error) => {
+                            toast({
+                              title: "Failed to Pause",
+                              description: error.message || "Could not pause the job.",
+                              variant: "destructive",
+                            });
+                          },
+                        });
+                      }}
+                      disabled={isPausing}
+                    >
                       <Pause className="h-3 w-3 mr-1" />
-                      Pause
+                      {isPausing ? "Pausing..." : "Pause"}
                     </Button>
                   )}
                   {job.status === "paused" && (
-                    <Button variant="outline" size="sm" onClick={async () => {
-                      const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
-                      if (!runnerUrl) return;
-                      await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/resume`, { method: 'POST' });
-                    }}>
+                    <Button 
+                      variant="outline" 
+                      size="sm" 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        resumeJob(job.id, {
+                          onSuccess: () => {
+                            toast({
+                              title: "Job Resumed",
+                              description: `Job "${job.name}" has been resumed.`,
+                            });
+                          },
+                          onError: (error: Error) => {
+                            toast({
+                              title: "Failed to Resume",
+                              description: error.message || "Could not resume the job.",
+                              variant: "destructive",
+                            });
+                          },
+                        });
+                      }}
+                      disabled={isResuming}
+                    >
                       <Play className="h-3 w-3 mr-1" />
-                      Resume
+                      {isResuming ? "Resuming..." : "Resume"}
                     </Button>
                   )}
-                  <Button variant="outline" size="sm" onClick={async () => {
-                    const runnerUrl = import.meta.env.VITE_RUNNER_URL as string | undefined;
-                    if (!runnerUrl) return;
-                    await fetch(`${runnerUrl.replace(/\/$/, '')}/api/jobs/${job.id}/kill`, { method: 'POST' });
-                  }}>
-                    <Square className="h-3 w-3 mr-1" />
-                    Stop
-                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={(e) => e.stopPropagation()}
+                        disabled={isKilling}
+                      >
+                        <Square className="h-3 w-3 mr-1" />
+                        {isKilling ? "Stopping..." : "Stop"}
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Stop Job?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Are you sure you want to stop "{job.name}"? This will terminate the job immediately.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel onClick={(e) => e.stopPropagation()}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            killJob(job.id, {
+                              onSuccess: () => {
+                                toast({
+                                  title: "Job Stopped",
+                                  description: `Job "${job.name}" has been stopped.`,
+                                });
+                              },
+                              onError: (error: Error) => {
+                                toast({
+                                  title: "Failed to Stop",
+                                  description: error.message || "Could not stop the job.",
+                                  variant: "destructive",
+                                });
+                              },
+                            });
+                          }}
+                        >
+                          Stop Job
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
               </div>
             ))}

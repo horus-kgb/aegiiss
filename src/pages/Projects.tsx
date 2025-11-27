@@ -10,12 +10,15 @@ import { Input } from "@/components/ui/input";
 import { Plus, Search, Filter } from "lucide-react";
 import { useProjects } from "@/hooks/useProjects";
 import { Badge } from "@/components/ui/badge";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { useSidebar } from "@/hooks/useSidebar";
 
 const Projects = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showCreateEngagementDialog, setShowCreateEngagementDialog] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>();
   const { data: projects, isLoading } = useProjects();
 
   const filteredProjects = useMemo(() => {
@@ -29,7 +32,7 @@ const Projects = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -37,9 +40,16 @@ const Projects = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">
@@ -116,7 +126,14 @@ const Projects = () => {
             ) : filteredProjects.length > 0 ? (
               <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                 {filteredProjects.map((project) => (
-                  <ProjectCard key={project.id} project={project} />
+                  <ProjectCard 
+                    key={project.id} 
+                    project={project}
+                    onSelect={(project) => {
+                      setSelectedProjectId(project.id);
+                      setShowCreateEngagementDialog(true);
+                    }}
+                  />
                 ))}
               </div>
             ) : (
@@ -141,7 +158,13 @@ const Projects = () => {
       
       <CreateEngagementDialog 
         open={showCreateEngagementDialog} 
-        onOpenChange={setShowCreateEngagementDialog} 
+        onOpenChange={(open) => {
+          setShowCreateEngagementDialog(open);
+          if (!open) {
+            setSelectedProjectId(undefined);
+          }
+        }}
+        projectId={selectedProjectId}
       />
     </div>
   );

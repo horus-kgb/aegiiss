@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +33,13 @@ export function CreateEngagementDialog({ open, onOpenChange, projectId }: Create
   const createEngagement = useCreateEngagement();
   const { user } = useAuth();
   const { toast } = useToast();
+
+  // Update selectedProjectId when projectId prop changes
+  useEffect(() => {
+    if (projectId) {
+      setSelectedProjectId(projectId);
+    }
+  }, [projectId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

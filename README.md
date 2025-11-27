@@ -181,6 +181,7 @@ DOCKER_SOCKET_PATH=/var/run/docker.sock
 SUPABASE_STORAGE_BUCKET=artifacts
 WORKER_CONCURRENCY=5
 LOG_LEVEL=info
+RUNNER_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:4173
 ```
 
 ## 🧪 Testing
@@ -244,3 +245,7 @@ For issues and questions:
 ---
 
 **Built with ❤️ for security professionals**
+
+
+
+

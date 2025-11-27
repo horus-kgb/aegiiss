@@ -3,16 +3,20 @@ import { Header } from "@/components/layout/Header";
 import { ToolCard } from "@/components/tools/ToolCard";
 import { ToolExecutionDialog } from "@/components/tools/ToolExecutionDialog";
 import { JobMonitor } from "@/components/jobs/JobMonitor";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Search, Shield, AlertTriangle, Eye, Activity, Database, Filter, Settings } from "lucide-react";
+import { useSidebar } from "@/hooks/useSidebar";
+import { useTools } from "@/hooks/useTools";
+import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
 
 const DefensiveTools = () => {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [showJobMonitor, setShowJobMonitor] = useState(false);
@@ -21,88 +25,70 @@ const DefensiveTools = () => {
     tool: any;
   }>({ open: false, tool: null });
 
-  const defensiveTools = [
-    {
-      name: "SIEM Dashboard",
-      description: "Security Information and Event Management platform for real-time monitoring",
-      icon: Eye,
-      category: "monitoring",
-      version: "2.1.0",
-      lastUsed: "2024-01-15",
-      status: "active"
-    },
-    {
-      name: "Threat Hunter",
-      description: "Advanced threat hunting platform for proactive security analysis",
-      icon: Search,
-      category: "threat-hunting",
-      version: "1.8.2",
-      lastUsed: "2024-01-14",
-      status: "active"
-    },
-    {
-      name: "Incident Response Platform",
-      description: "Comprehensive incident response and case management system",
-      icon: AlertTriangle,
-      category: "incident-response",
-      version: "3.0.1",
-      lastUsed: "2024-01-13",
-      status: "active"
-    },
-    {
-      name: "Network Monitor",
-      description: "Real-time network traffic analysis and anomaly detection",
-      icon: Activity,
-      category: "monitoring",
-      version: "2.5.0",
-      lastUsed: "2024-01-12",
-      status: "active"
-    },
-    {
-      name: "Log Analyzer",
-      description: "Advanced log analysis and correlation engine",
-      icon: Database,
-      category: "monitoring",
-      version: "1.9.3",
-      lastUsed: "2024-01-11",
-      status: "active"
-    },
-    {
-      name: "Digital Forensics Kit",
-      description: "Complete digital forensics investigation toolkit",
-      icon: Search,
-      category: "forensics",
-      version: "4.2.1",
-      lastUsed: "2024-01-10",
-      status: "active"
-    },
-    {
-      name: "Endpoint Detection",
-      description: "Advanced endpoint detection and response system",
-      icon: Shield,
-      category: "monitoring",
-      version: "2.3.4",
-      lastUsed: "2024-01-09",
-      status: "active"
-    },
-    {
-      name: "Malware Sandbox",
-      description: "Isolated malware analysis and behavioral monitoring",
-      icon: Shield,
-      category: "forensics",
-      version: "1.7.0",
-      lastUsed: "2024-01-08",
-      status: "active"
-    }
-  ];
+  // Load tools from database
+  const { data: tools, isLoading: toolsLoading } = useTools();
+  
+  // Map database tools to expected format - filter for defensive tools
+  const defensiveTools = useMemo(() => {
+    if (!tools) return [];
+    
+    return tools
+      .filter(tool => {
+        // Show defensive tools (monitoring, forensics, threat-hunting, incident-response)
+        const defensiveCategories = ['monitoring', 'forensics', 'threat-hunting', 'incident-response'];
+        return defensiveCategories.includes(tool.category || '');
+      })
+      .map(tool => {
+        const mapping = getToolMapping(tool.name);
+        const manifest = tool.manifest;
+        
+        return {
+          name: tool.name,
+          displayName: mapping?.displayName || getToolDisplayName(tool.name),
+          description: mapping?.description || 
+                      manifest?.parameters?.find((p: any) => p.name === 'target')?.description || 
+                      `${tool.name} defensive security tool`,
+          icon: getToolIcon(tool.name),
+          category: tool.category || 'monitoring',
+          version: "1.0.0",
+          lastUsed: "Never",
+          status: tool.status || 'ready',
+        };
+      });
+  }, [tools]);
 
-  const categories = [
+  const categories = useMemo(() => [
     { id: "all", name: "All Categories", count: defensiveTools.length },
     { id: "monitoring", name: "Monitoring", count: defensiveTools.filter(t => t.category === "monitoring").length },
     { id: "incident-response", name: "Incident Response", count: defensiveTools.filter(t => t.category === "incident-response").length },
     { id: "threat-hunting", name: "Threat Hunting", count: defensiveTools.filter(t => t.category === "threat-hunting").length },
     { id: "forensics", name: "Forensics", count: defensiveTools.filter(t => t.category === "forensics").length }
-  ];
+  ], [defensiveTools]);
+  
+  if (toolsLoading) {
+    return (
+      <div className="flex h-screen bg-background">
+        <aside className={cn("hidden lg:flex transition-all duration-300", sidebarCollapsed ? "w-16" : "w-64")}>
+          <Sidebar />
+        </aside>
+        <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+          <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+            <Sidebar />
+          </SheetContent>
+        </Sheet>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <Header onMenuToggle={handleMenuToggle} />
+          <main className="flex-1 overflow-auto">
+            <div className="container mx-auto p-6">
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Loading tools...</p>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   const filteredTools = defensiveTools.filter(tool => {
     const matchesSearch = tool.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -113,7 +99,7 @@ const DefensiveTools = () => {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* Sidebar */}
+      {/* Desktop Sidebar */}
       <aside className={cn(
         "hidden lg:flex transition-all duration-300",
         sidebarCollapsed ? "w-16" : "w-64"
@@ -121,9 +107,16 @@ const DefensiveTools = () => {
         <Sidebar />
       </aside>
 
+      {/* Mobile Sidebar */}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="left" className="w-64 p-0 bg-sidebar border-sidebar-border">
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <Header onMenuToggle={() => setSidebarCollapsed(!sidebarCollapsed)} />
+        <Header onMenuToggle={handleMenuToggle} />
         
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto">
