@@ -1,0 +1,379 @@
+openapi: 3.1.0
+info:
+  title: AEGIS Forensic Engine API
+  description: |
+    REST API for the AEGIS Forensic Engine. All forensic tools (checkm8-aio, pymobiledevice3,
+    WhatsAppGDExtractor, chainbreaker, macOSTimeline) are orchestrated through this engine.
+    
+    Features:
+    - Sandboxed execution
+    - JSON-normalized results
+    - Evidence container creation (.tar.gz)
+    - SHA256 hashing
+    - Chain-of-custody logging
+    - Correlation ID tracking
+  version: 1.0.0
+  contact:
+    name: AEGIS Platform
+    url: https://github.com/aegis-platform
+
+servers:
+  - url: http://localhost:8000/api/forensics
+    description: Local development server
+  - url: https://api.aegis.local/api/forensics
+    description: Production server
+
+tags:
+  - name: iOS Forensics
+    description: iOS device forensics tools
+  - name: macOS Forensics
+    description: macOS system forensics tools
+  - name: WhatsApp Forensics
+    description: WhatsApp backup extraction tools
+  - name: Health
+    description: API health and status endpoints
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Check if the forensic engine API is operational
+      operationId: healthCheck
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /ios/checkm8:
+    post:
+      tags:
+        - iOS Forensics
+      summary: Run checkm8-aio exploit
+      description: |
+        Execute checkm8-aio exploit on an iOS device. This tool exploits a bootrom
+        vulnerability to enable advanced forensics capabilities.
+      operationId: runCheckm8Aio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Checkm8Request'
+      responses:
+        '200':
+          description: Execution completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForensicResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Execution failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /ios/pymobiledevice3:
+    post:
+      tags:
+        - iOS Forensics
+      summary: Run pymobiledevice3 device info
+      description: |
+        Extract device information using pymobiledevice3. Provides device details,
+        lockdown info, and system information.
+      operationId: runPymobiledevice3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRequest'
+      responses:
+        '200':
+          description: Execution completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForensicResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Execution failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /whatsapp/extract:
+    post:
+      tags:
+        - WhatsApp Forensics
+      summary: Extract WhatsApp backup
+      description: |
+        Extract data from a WhatsApp backup file using WhatsAppGDExtractor.
+        Supports both encrypted and unencrypted backups.
+      operationId: runWhatsAppExtractor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WhatsAppRequest'
+      responses:
+        '200':
+          description: Extraction completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForensicResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Extraction failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /macos/chainbreaker:
+    post:
+      tags:
+        - macOS Forensics
+      summary: Extract macOS Keychain data
+      description: |
+        Extract passwords, certificates, and keys from a macOS Keychain file
+        using Chainbreaker. Supports both encrypted and unencrypted keychains.
+      operationId: runChainbreaker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChainbreakerRequest'
+      responses:
+        '200':
+          description: Extraction completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForensicResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Extraction failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /macos/timeline:
+    post:
+      tags:
+        - macOS Forensics
+      summary: Generate macOS timeline from KnowledgeC database
+      description: |
+        Generate a forensic timeline from macOS KnowledgeC database. Extracts
+        user activity, application usage, and system events.
+      operationId: runMacOSTimeline
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MacOSTimelineRequest'
+      responses:
+        '200':
+          description: Timeline generation completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForensicResult'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Timeline generation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "healthy"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-12-02T12:00:00Z"
+        version:
+          type: string
+          example: "1.0.0"
+
+    Checkm8Request:
+      type: object
+      required:
+        - device_id
+      properties:
+        device_id:
+          type: string
+          description: iOS device identifier (UDID)
+          example: "00008030-001A4D8A1E38802E"
+        correlation_id:
+          type: string
+          description: Optional correlation ID for tracking
+          example: "req-abc123"
+
+    DeviceRequest:
+      type: object
+      required:
+        - device_id
+      properties:
+        device_id:
+          type: string
+          description: iOS device identifier (UDID)
+          example: "00008030-001A4D8A1E38802E"
+        correlation_id:
+          type: string
+          description: Optional correlation ID for tracking
+          example: "req-abc123"
+
+    WhatsAppRequest:
+      type: object
+      required:
+        - backup_path
+      properties:
+        backup_path:
+          type: string
+          description: Path to WhatsApp backup file or directory
+          example: "/evidence/whatsapp_backup.tar"
+        correlation_id:
+          type: string
+          description: Optional correlation ID for tracking
+          example: "req-abc123"
+
+    ChainbreakerRequest:
+      type: object
+      required:
+        - keychain_path
+      properties:
+        keychain_path:
+          type: string
+          description: Path to macOS Keychain file
+          example: "/evidence/login.keychain"
+        unlock_password:
+          type: string
+          description: Optional keychain unlock password
+          example: "secret123"
+        correlation_id:
+          type: string
+          description: Optional correlation ID for tracking
+          example: "req-abc123"
+
+    MacOSTimelineRequest:
+      type: object
+      required:
+        - knowledgec_db_path
+      properties:
+        knowledgec_db_path:
+          type: string
+          description: Path to KnowledgeC database file
+          example: "/evidence/KnowledgeC.db"
+        correlation_id:
+          type: string
+          description: Optional correlation ID for tracking
+          example: "req-abc123"
+
+    ForensicResult:
+      type: object
+      properties:
+        correlation_id:
+          type: string
+          description: Correlation ID for this execution
+          example: "req-abc123"
+        tool:
+          type: string
+          description: Name of the forensic tool executed
+          example: "checkm8-aio"
+        target:
+          type: string
+          description: Target identifier (device ID, file path, etc.)
+          example: "00008030-001A4D8A1E38802E"
+        returncode:
+          type: integer
+          description: Process exit code (0 = success)
+          example: 0
+        stdout:
+          type: string
+          description: Standard output from tool execution
+          example: "Device unlocked successfully"
+        stderr:
+          type: string
+          description: Standard error output (if any)
+          example: ""
+        evidence_archive:
+          type: string
+          description: Path to evidence archive (.tar.gz)
+          example: "/forensics/evidence_req-abc123.tar.gz"
+        sha256:
+          type: string
+          description: SHA256 hash of evidence archive
+          example: "a1b2c3d4e5f6..."
+        started_at:
+          type: string
+          format: date-time
+          description: Execution start timestamp (ISO 8601)
+          example: "2025-12-02T12:00:00Z"
+        completed_at:
+          type: string
+          format: date-time
+          description: Execution completion timestamp (ISO 8601)
+          example: "2025-12-02T12:05:00Z"
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+          example: "Invalid device ID format"
+        correlation_id:
+          type: string
+          description: Correlation ID for tracking
+          example: "req-abc123"
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+          example: "2025-12-02T12:00:00Z"
+
