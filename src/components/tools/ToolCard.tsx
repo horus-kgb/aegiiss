@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useLabMode } from "@/hooks/useLabMode";
 import { LucideIcon, Play, Settings, Info, Lock } from "lucide-react";
+import { motion } from "framer-motion";
 
 interface ToolCardProps {
   name?: string;
@@ -78,11 +79,16 @@ export function ToolCard({
   const canRun = !isLabOnly || canAccessLabTools();
   
   return (
-    <Card className={cn(
-      "relative overflow-hidden transition-all duration-200 hover:shadow-lg group",
-      categoryStyles[category],
-      className
-    )}>
+    <motion.div
+      whileHover={{ scale: 1.05, y: -6 }}
+      transition={{ duration: 0.2 }}
+      className="card-3d"
+    >
+      <Card className={cn(
+        "relative overflow-hidden transition-all duration-300 hover:shadow-lg group holographic-card",
+        categoryStyles[category],
+        className
+      )}>
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
@@ -90,7 +96,7 @@ export function ToolCard({
               <Icon className="h-5 w-5 text-primary-foreground" />
             </div>
             <div>
-              <CardTitle className="text-lg">{name}</CardTitle>
+              <CardTitle className="text-lg terminal-text">{name}</CardTitle>
               <div className="flex items-center gap-2 mt-1">
                 <Badge variant="outline" className="text-xs h-5 px-2">
                   v{version}
@@ -180,5 +186,6 @@ export function ToolCard({
         </div>
       )}
     </Card>
+    </motion.div>
   );
 }

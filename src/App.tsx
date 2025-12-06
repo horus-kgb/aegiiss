@@ -8,6 +8,7 @@ import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { useProfile } from "./hooks/useProfile";
 import { LabModeProvider } from "./hooks/useLabMode";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ThemeProvider } from "next-themes";
 const Index = lazy(() => import("./pages/Index"));
 const Auth = lazy(() => import("./pages/Auth"));
 const AuthCallback = lazy(() => import("./pages/AuthCallback"));
@@ -26,6 +27,16 @@ const Monitoring = lazy(() => import("./pages/defensive/Monitoring"));
 const IncidentResponse = lazy(() => import("./pages/defensive/IncidentResponse"));
 const ThreatHunting = lazy(() => import("./pages/defensive/ThreatHunting"));
 const Forensics = lazy(() => import("./pages/defensive/Forensics"));
+const Guardian = lazy(() => import("./pages/defensive/Guardian"));
+const Strike = lazy(() => import("./pages/active-defense/Strike"));
+const AIAssistant = lazy(() => import("./pages/ai/AIAssistant"));
+const ThreatIntel = lazy(() => import("./pages/threat-intel/ThreatIntel"));
+const Pentest = lazy(() => import("./pages/pentest/Pentest"));
+const SQLInjection = lazy(() => import("./pages/sqli/SQLInjection"));
+const PhishingSimulation = lazy(() => import("./pages/phishing/PhishingSimulation"));
+const WiFiAssessment = lazy(() => import("./pages/wifi/WiFiAssessment"));
+const Plugins = lazy(() => import("./pages/plugins/Plugins"));
+const Organization = lazy(() => import("./pages/saas/Organization"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const TelemetryExplorer = lazy(() => import("./pages/TelemetryExplorer"));
 const DetectionValidation = lazy(() => import("./pages/DetectionValidation"));
@@ -101,13 +112,14 @@ const RoleProtectedRoute = ({ children, allowedRoles }: { children: React.ReactN
 
 const App = (): React.ReactElement => (
   <ErrorBoundary>
-    <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <LabModeProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <LabModeProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <Suspense fallback={<div className="min-h-screen bg-background flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /><div className="ml-4">Loading...</div></div>}>
             <Routes>
             <Route path="/auth" element={<Auth />} />
@@ -192,6 +204,56 @@ const App = (): React.ReactElement => (
                 <Forensics />
               </ProtectedRoute>
             } />
+            <Route path="/defensive/guardian" element={
+              <ProtectedRoute>
+                <Guardian />
+              </ProtectedRoute>
+            } />
+            <Route path="/active-defense/strike" element={
+              <ProtectedRoute>
+                <Strike />
+              </ProtectedRoute>
+            } />
+            <Route path="/ai" element={
+              <ProtectedRoute>
+                <AIAssistant />
+              </ProtectedRoute>
+            } />
+            <Route path="/threat-intel" element={
+              <ProtectedRoute>
+                <ThreatIntel />
+              </ProtectedRoute>
+            } />
+            <Route path="/pentest" element={
+              <ProtectedRoute>
+                <Pentest />
+              </ProtectedRoute>
+            } />
+            <Route path="/sqli" element={
+              <ProtectedRoute>
+                <SQLInjection />
+              </ProtectedRoute>
+            } />
+            <Route path="/phishing" element={
+              <ProtectedRoute>
+                <PhishingSimulation />
+              </ProtectedRoute>
+            } />
+            <Route path="/wifi" element={
+              <ProtectedRoute>
+                <WiFiAssessment />
+              </ProtectedRoute>
+            } />
+            <Route path="/plugins" element={
+              <ProtectedRoute>
+                <Plugins />
+              </ProtectedRoute>
+            } />
+            <Route path="/organization" element={
+              <ProtectedRoute>
+                <Organization />
+              </ProtectedRoute>
+            } />
             <Route path="/telemetry" element={
               <ProtectedRoute>
                 <TelemetryExplorer />
@@ -211,6 +273,7 @@ const App = (): React.ReactElement => (
         </LabModeProvider>
       </AuthProvider>
     </QueryClientProvider>
+    </ThemeProvider>
   </ErrorBoundary>
 );
 

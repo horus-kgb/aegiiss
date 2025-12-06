@@ -155,8 +155,7 @@ export async function getJobContext(jobId: string) {
       engagements (
         id,
         scope_yaml,
-        lab_mode,
-        projects (org_id)
+        lab_mode
       )
     `)
     .eq('id', jobId)

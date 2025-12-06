@@ -18,7 +18,12 @@ import {
   AlertTriangle,
   Home,
   ChevronDown,
-  Shield
+  Shield,
+  Swords,
+  Bot,
+  Mail,
+  Puzzle,
+  Building2
 } from "lucide-react";
 import { useState } from "react";
 
@@ -49,6 +54,9 @@ const navigationItems = [
       { title: "Vulnerability Assessment", href: "/offensive/vuln" },
       { title: "Exploitation", href: "/offensive/exploit", badge: "Lab Only" },
       { title: "Post-Exploitation", href: "/offensive/post-exploit", badge: "Lab Only" },
+      { title: "SQL Injection", href: "/sqli" },
+      { title: "WiFi Assessment", href: "/wifi" },
+      { title: "Penetration Testing", href: "/pentest" },
     ],
   },
   {
@@ -61,7 +69,35 @@ const navigationItems = [
       { title: "Incident Response", href: "/defensive/ir" },
       { title: "Threat Hunting", href: "/defensive/hunting" },
       { title: "Forensics", href: "/defensive/forensics" },
+      { title: "Guardian", href: "/defensive/guardian" },
     ],
+  },
+  {
+    title: "Active Defense",
+    icon: Swords,
+    href: "/active-defense",
+    badge: null,
+    children: [
+      { title: "Strike", href: "/active-defense/strike" },
+    ],
+  },
+  {
+    title: "AI Assistant",
+    icon: Bot,
+    href: "/ai",
+    badge: null,
+  },
+  {
+    title: "Threat Intel",
+    icon: Shield,
+    href: "/threat-intel",
+    badge: null,
+  },
+  {
+    title: "Phishing Sim",
+    icon: Mail,
+    href: "/phishing",
+    badge: "Training Only",
   },
   {
     title: "Workflows",
@@ -79,6 +115,18 @@ const navigationItems = [
     title: "Reports",
     icon: FileText,
     href: "/reports",
+    badge: null,
+  },
+  {
+    title: "Plugins",
+    icon: Puzzle,
+    href: "/plugins",
+    badge: null,
+  },
+  {
+    title: "Organization",
+    icon: Building2,
+    href: "/organization",
     badge: null,
   },
   {
@@ -172,12 +220,12 @@ export function Sidebar({ className }: SidebarProps) {
                 <Button
                   variant="ghost"
                   className={cn(
-                    "w-full justify-start gap-3 h-10 px-3 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                    isActive(item.href) && "bg-sidebar-accent text-sidebar-accent-foreground"
+                    "w-full justify-start gap-3 h-10 px-3 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200",
+                    isActive(item.href) && "bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-primary"
                   )}
                 >
-                  <item.icon className="h-4 w-4" />
-                  <span className="flex-1 text-left">{item.title}</span>
+                  <item.icon className={cn("h-4 w-4 transition-transform duration-200", isActive(item.href) && "scale-110")} />
+                  <span className="flex-1 text-left font-medium">{item.title}</span>
                   {item.badge && (
                     <Badge 
                       variant={item.badge === "Lab Only" ? "destructive" : "secondary"} 
@@ -192,19 +240,19 @@ export function Sidebar({ className }: SidebarProps) {
             
             {/* Submenu */}
             {item.children && expandedItems.includes(item.title) && (
-              <div className="ml-6 mt-1 space-y-1">
+              <div className="ml-6 mt-1 space-y-1 animate-in slide-in-from-top-2 duration-200">
                 {item.children.map((child) => (
                   <Link key={child.title} to={child.href}>
                     <Button
                       variant="ghost"
                       size="sm"
                       className={cn(
-                        "w-full justify-start gap-3 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                        isActive(child.href) && "bg-sidebar-accent text-sidebar-accent-foreground"
+                        "w-full justify-start gap-3 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200",
+                        isActive(child.href) && "bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-primary"
                       )}
                     >
-                      <div className="h-1 w-1 rounded-full bg-sidebar-foreground/40"></div>
-                      <span className="flex-1 text-left text-xs">{child.title}</span>
+                      <div className={cn("h-1 w-1 rounded-full bg-sidebar-foreground/40 transition-all", isActive(child.href) && "bg-primary h-1.5 w-1.5")}></div>
+                      <span className="flex-1 text-left text-xs font-medium">{child.title}</span>
                       {child.badge && (
                         <Badge variant="destructive" className="text-xs h-4 px-1.5">
                           {child.badge}

@@ -1,244 +1,223 @@
 # AEGIS Testing Guide
 
-## ✅ Test Status: All Tests Passing
+## ✅ Services Status
 
-**Last Test Run**: All 14 tests passed in ~1.5 seconds
+All services are now running:
 
-## Quick Start
+- **Redis**: ✅ Running (Docker container `aegis-redis`)
+- **Runner**: ✅ Running on http://localhost:3001
+- **Frontend**: ✅ Running on http://localhost:8080
 
-### Backend Tests (Tool Runner)
+## 🌐 Testing in Browser
+
+### 1. Open the Application
+
+Open your browser and navigate to:
+```
+http://localhost:8080
+```
+
+Or if Vite is on port 5173:
+```
+http://localhost:5173
+```
+
+### 2. Test Runner Connection
+
+The frontend should automatically check runner health. You can verify:
 
 ```bash
-# Navigate to runner directory
-cd runner
-
-# Install dependencies (if not already done)
-npm install
-
-# Run all tests
-npm test
-
-# Run tests in watch mode (auto-rerun on changes)
-npx vitest watch
-
-# Run tests with coverage
-npm run test:coverage
+curl http://localhost:3001/health
 ```
 
-### Frontend E2E Tests (Playwright)
+Expected response:
+```json
+{
+  "status": "ok",
+  "timestamp": "...",
+  "uptimeSeconds": ...,
+  "redis": { "status": "ok" },
+  "docker": { "status": "ok" },
+  "supabase": { "status": "ok" }
+}
+```
+
+### 3. Test Features
+
+#### A. Login/Authentication
+- Navigate to login page
+- Use your Supabase credentials
+- Verify authentication works
+
+#### B. Dashboard
+- Check if dashboard loads
+- Verify real-time metrics
+- Test navigation
+
+#### C. Tool Execution
+- Go to any tool page (e.g., Nmap, Nuclei)
+- Create a new job
+- Verify job is queued and executed
+- Check job logs
+
+#### D. New Backend APIs
+- **AI Copilot**: Should now use real API (not mock)
+- **Threat Intel**: Test IP reputation lookup
+- **Pentest**: Test Nmap scan
+- **Guardian/Strike**: Test agent management
+
+### 4. Check Console for Errors
+
+Open browser DevTools (F12) and check:
+- **Console tab**: Look for errors
+- **Network tab**: Verify API calls are being made
+- **Application tab**: Check localStorage/sessionStorage
+
+## 🔧 Troubleshooting
+
+### Runner Not Responding
+
+1. Check if Redis is running:
+   ```bash
+   docker ps | grep redis
+   ```
+
+2. Check runner logs:
+   ```bash
+   tail -f /tmp/runner.log
+   ```
+
+3. Restart runner:
+   ```bash
+   cd runner
+   npm run dev
+   ```
+
+### Frontend Not Loading
+
+1. Check if Vite is running:
+   ```bash
+   lsof -ti:8080
+   lsof -ti:5173
+   ```
+
+2. Check frontend logs:
+   ```bash
+   tail -f /tmp/frontend.log
+   ```
+
+3. Restart frontend:
+   ```bash
+   npm run dev
+   ```
+
+### API Errors
+
+1. Check if backend API is running (if you started it):
+   ```bash
+   curl http://localhost:8000/api/health
+   ```
+
+2. Check environment variables:
+   - `VITE_RUNNER_URL` should be `http://localhost:3001`
+   - `VITE_API_URL` should be `http://localhost:8000` (if using new backend)
+
+## 📝 Quick Start Script
+
+Use the provided script to start all services:
 
 ```bash
-# From project root
-npm run test:e2e          # Run headless
-npm run test:e2e:headed   # Run with browser visible
+./START_SERVERS.sh
 ```
 
-## Test Results
+This will:
+- Start Redis if not running
+- Start Runner if not running
+- Start Frontend if not running
+- Show status of all services
 
-### ✅ Backend Tests (Vitest)
+## 🎯 Expected Behavior
 
-```
-Test Files  3 passed (3)
-Tests       14 passed (14)
-Duration    ~1.5 seconds
-```
+### Working Features:
+- ✅ Login/Logout
+- ✅ Dashboard with real-time stats
+- ✅ Tool execution via runner
+- ✅ Job monitoring
+- ✅ AI Copilot (now using real API)
+- ✅ Navigation between modules
 
-**Test Files:**
-- `manifest.test.ts` - 4 tests (manifest parsing and validation)
-- `telemetry.test.ts` - 8 tests (telemetry parsers)
-- `docker.test.ts` - 2 tests (Docker configuration)
+### New Backend Features (if backend API is running):
+- ✅ AI Copilot with real LLM
+- ✅ Threat Intelligence lookups
+- ✅ Penetration testing scans
+- ✅ SQL Injection testing
+- ✅ Phishing campaign management
+- ✅ WiFi assessment
+- ✅ Guardian/Strike agent management
+- ✅ Plugin ecosystem
+- ✅ SaaS features
 
-**Coverage:**
-- Manifest parsing: ✅ 100%
-- Telemetry parsers: ✅ 100%
-- Parameter validation: ✅ 100%
-- Command rendering: ✅ 100%
+## 🐛 Common Issues
 
-## Test Structure
-
-### Backend Tests (`runner/src/__tests__/`)
-
-```
-__tests__/
-├── setup.ts           # Test configuration and mocks
-├── manifest.test.ts   # Tool manifest tests
-├── telemetry.test.ts  # Telemetry parser tests
-└── docker.test.ts     # Docker execution tests
-```
-
-### Frontend Tests (`tests/`)
-
-```
-tests/
-├── auth.spec.ts       # Authentication E2E tests
-├── jobs.spec.ts       # Job management E2E tests
-└── validation.test.ts # Validation logic tests
-```
-
-## Running Specific Tests
-
-### Run a Single Test File
+### Issue: "Runner unavailable"
+**Solution**: Check Redis is running and runner can connect:
 ```bash
-cd runner
-npx vitest run src/__tests__/telemetry.test.ts
+docker-compose up -d redis
 ```
 
-### Run Tests Matching a Pattern
-```bash
-cd runner
-npx vitest run -t "Zeek"
-```
+### Issue: "CORS error"
+**Solution**: Check `RUNNER_ALLOWED_ORIGINS` in runner config includes your frontend URL
 
-### Run Tests with Detailed Output
-```bash
-cd runner
-npx vitest run --reporter=verbose
-```
-
-## Test Configuration
-
-### Vitest Config (`runner/vitest.config.ts`)
-- Environment: Node.js
-- Timeout: 30 seconds per test
-- Coverage: v8 provider
-- Setup: `src/__tests__/setup.ts`
-
-### Test Setup (`runner/src/__tests__/setup.ts`)
-- Mocks Supabase client
-- Mocks logger (quiet during tests)
-- Sets default environment variables
-- Configures test isolation
-
-## Writing New Tests
-
-### Example Test Structure
-
-```typescript
-import { describe, it, expect } from 'vitest';
-import { functionToTest } from '../module/to/test.js';
-
-describe('Module Name', () => {
-  describe('Feature Name', () => {
-    it('should do something correctly', () => {
-      // Arrange
-      const input = 'test input';
-      
-      // Act
-      const result = functionToTest(input);
-      
-      // Assert
-      expect(result).toBe('expected output');
-    });
-    
-    it('should handle edge cases', () => {
-      // Test edge cases
-      expect(functionToTest('')).toBeDefined();
-    });
-  });
-});
-```
-
-### Test Best Practices
-
-1. **Descriptive Names**: Use clear test descriptions
-2. **Arrange-Act-Assert**: Structure tests clearly
-3. **Isolation**: Each test should be independent
-4. **Coverage**: Test happy paths, edge cases, and errors
-5. **Fast**: Tests should complete quickly (< 1s each)
-
-## Test Coverage
-
-### Current Coverage
-
-- ✅ **Manifest Parsing**: 100%
-- ✅ **Telemetry Parsers**: 100%
-- ✅ **Parameter Validation**: 100%
-- ✅ **Command Rendering**: 100%
-
-### Coverage Goals
-
-- Target: 80%+ overall coverage
-- Critical paths: 100% coverage
-- Security checks: 100% coverage
-
-## Continuous Integration
-
-Tests should be run:
-- ✅ Before commits (pre-commit hook recommended)
-- ✅ On pull requests
-- ✅ Before releases
-- ✅ In CI/CD pipeline
-
-## Troubleshooting
-
-### Tests Fail with "Configuration validation failed"
-
-**Solution**: Set environment variables or ensure test setup file is loaded:
-```bash
-export SUPABASE_URL=https://test.supabase.co
-export SUPABASE_SERVICE_KEY=test-key
-npm test
-```
-
-### Tests are Slow
-
+### Issue: "API 404 errors"
 **Solution**: 
-- Run specific test files instead of all tests
-- Use `--run` flag to disable watch mode
-- Check for unnecessary async operations
+- If using new backend API, make sure it's running on port 8000
+- Check `VITE_API_URL` in frontend `.env`
 
-### Import Errors
+### Issue: "Jobs not executing"
+**Solution**:
+- Check Docker is running: `docker ps`
+- Check runner logs for errors
+- Verify tool Docker images are built
 
-**Solution**: Ensure imports use `.js` extension for ESM:
-```typescript
-import { something } from './module.js';  // ✅ Correct
-import { something } from './module';     // ❌ May fail
-```
+## 📊 Monitoring
 
-## Test Commands Reference
+### Check Service Health
 
 ```bash
-# Backend (from runner/)
-npm test                    # Run all tests
-npm run test:coverage      # With coverage report
-npx vitest watch            # Watch mode
-npx vitest run              # Single run
-npx vitest run -t "pattern" # Run matching tests
+# Redis
+docker ps | grep redis
 
-# Frontend E2E (from root)
-npm run test:e2e            # Headless Playwright
-npm run test:e2e:headed     # Visible browser
+# Runner
+curl http://localhost:3001/health
+
+# Frontend
+curl http://localhost:8080
+
+# Backend API (if running)
+curl http://localhost:8000/api/health
 ```
 
-## Next Steps
+### View Logs
 
-### Recommended Test Additions
+```bash
+# Runner logs
+tail -f /tmp/runner.log
 
-1. **Security Module Tests**
-   ```bash
-   # Test security checks explicitly
-   runner/src/__tests__/security.test.ts
-   ```
+# Frontend logs
+tail -f /tmp/frontend.log
 
-2. **API Endpoint Tests**
-   ```bash
-   # Test REST API
-   runner/src/__tests__/api.test.ts
-   ```
+# Docker logs
+docker logs aegis-redis
+```
 
-3. **Integration Tests**
-   ```bash
-   # Test full job execution flow
-   runner/src/__tests__/integration.test.ts
-   ```
+## 🚀 Next Steps
 
-4. **Frontend Component Tests**
-   ```bash
-   # React Testing Library
-   src/components/__tests__/Component.test.tsx
-   ```
+1. **Test all modules** in the browser
+2. **Verify tool execution** works end-to-end
+3. **Test new backend APIs** (if backend is running)
+4. **Check for any console errors**
+5. **Report any issues** you encounter
 
 ---
 
-**All tests passing** ✅ | **Ready for development** 🚀
-
+**Status**: ✅ All services running and ready for testing!

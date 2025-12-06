@@ -1,0 +1,310 @@
+"""
+Report Writer Service
+
+Generates professional security reports in multiple formats.
+"""
+
+from __future__ import annotations
+
+import os
+import hashlib
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from backend.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+REPORTS_DIR = Path(os.getenv("REPORTS_DIR", "/tmp/aegis_reports"))
+REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+class ReportWriterService:
+    """AI-powered report generation service"""
+    
+    async def generate_report(
+        self,
+        format: str,
+        include_charts: bool,
+        include_recommendations: bool,
+        scan_results: Optional[Dict[str, Any]] = None,
+        forensic_results: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Generate security report"""
+        report_id = hashlib.md5(f"{datetime.utcnow()}{format}".encode()).hexdigest()[:12]
+        
+        # Analyze data
+        findings = self._analyze_results(scan_results, forensic_results)
+        
+        # Generate content based on format
+        if format == "executive":
+            content = self._generate_executive_report(findings, include_recommendations)
+        elif format == "technical":
+            content = self._generate_technical_report(findings, include_recommendations)
+        else:  # summary
+            content = self._generate_summary_report(findings, include_recommendations)
+        
+        # Save report
+        report_path = REPORTS_DIR / f"report_{report_id}.md"
+        report_path.write_text(content, encoding="utf-8")
+        
+        # Generate PDF if requested
+        pdf_url = None
+        if format in ["executive", "technical"]:
+            try:
+                pdf_path = await self._generate_pdf(report_id, content)
+                pdf_url = f"/api/ai/report-writer/{report_id}/download/pdf"
+            except Exception as e:
+                logger.warning(f"PDF generation failed: {e}")
+        
+        return {
+            "id": report_id,
+            "title": f"{format.capitalize()} Security Report - {datetime.utcnow().strftime('%Y-%m-%d')}",
+            "content": content,
+            "format": format,
+            "generatedAt": datetime.utcnow().isoformat(),
+            "downloadUrl": pdf_url,
+        }
+    
+    def _analyze_results(
+        self,
+        scan_results: Optional[Dict[str, Any]],
+        forensic_results: Optional[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        """Analyze scan and forensic results"""
+        findings = {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0,
+            "total": 0,
+            "vulnerabilities": [],
+            "threats": [],
+        }
+        
+        if scan_results:
+            vulns = scan_results.get("vulnerabilities", [])
+            for vuln in vulns:
+                severity = vuln.get("severity", "low").lower()
+                findings[severity] = findings.get(severity, 0) + 1
+                findings["total"] += 1
+                findings["vulnerabilities"].append(vuln)
+        
+        if forensic_results:
+            threats = forensic_results.get("threats", [])
+            findings["threats"].extend(threats)
+        
+        return findings
+    
+    def _generate_executive_report(
+        self,
+        findings: Dict[str, Any],
+        include_recommendations: bool
+    ) -> str:
+        """Generate executive summary report"""
+        content = f"""# Executive Security Report
+
+**Generated:** {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}
+
+## Executive Summary
+
+This report provides a high-level overview of the security assessment findings.
+
+### Key Metrics
+
+- **Total Findings:** {findings['total']}
+- **Critical:** {findings['critical']}
+- **High Severity:** {findings['high']}
+- **Medium Severity:** {findings['medium']}
+- **Low Severity:** {findings['low']}
+
+### Risk Assessment
+
+"""
+        
+        if findings['critical'] > 0:
+            content += f"⚠️ **CRITICAL:** {findings['critical']} critical vulnerabilities require immediate attention.\n\n"
+        if findings['high'] > 0:
+            content += f"🔴 **HIGH:** {findings['high']} high-severity issues should be addressed promptly.\n\n"
+        
+        if include_recommendations:
+            content += """## Recommendations
+
+1. **Immediate Actions:**
+   - Address all critical vulnerabilities
+   - Implement emergency patches where applicable
+   - Review and strengthen access controls
+
+2. **Short-term (1-2 weeks):**
+   - Remediate high-severity findings
+   - Conduct additional security testing
+   - Update security policies
+
+3. **Long-term (1-3 months):**
+   - Establish continuous security monitoring
+   - Implement security training program
+   - Regular security assessments
+
+"""
+        
+        content += f"""
+## Next Steps
+
+- Review detailed technical findings
+- Prioritize remediation based on risk
+- Schedule follow-up assessment
+
+---
+*Report generated by AEGIS Security Platform*
+"""
+        return content
+    
+    def _generate_technical_report(
+        self,
+        findings: Dict[str, Any],
+        include_recommendations: bool
+    ) -> str:
+        """Generate detailed technical report"""
+        content = f"""# Technical Security Report
+
+**Generated:** {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S UTC')}
+
+## Overview
+
+This technical report provides detailed analysis of security findings.
+
+### Vulnerability Summary
+
+- **Total Vulnerabilities:** {findings['total']}
+- **Critical:** {findings['critical']}
+- **High:** {findings['high']}
+- **Medium:** {findings['medium']}
+- **Low:** {findings['low']}
+
+## Detailed Findings
+
+"""
+        
+        for i, vuln in enumerate(findings['vulnerabilities'][:20], 1):
+            content += f"""### Finding {i}: {vuln.get('name', 'Unknown')}
+
+**Severity:** {vuln.get('severity', 'Unknown')}
+**Description:** {vuln.get('description', 'No description available')}
+**Location:** {vuln.get('location', 'N/A')}
+
+"""
+        
+        if include_recommendations:
+            content += """## Remediation Recommendations
+
+1. **Critical Vulnerabilities:**
+   - Immediate patching required
+   - Temporary workarounds if patches unavailable
+   - Enhanced monitoring
+
+2. **High Severity:**
+   - Schedule patches within 7 days
+   - Implement compensating controls
+   - Regular verification
+
+3. **Medium/Low Severity:**
+   - Include in next patch cycle
+   - Document in risk register
+   - Monitor for exploitation
+
+"""
+        
+        content += """
+## Appendix
+
+- Full scan results available in system
+- Detailed logs preserved for audit
+- Evidence chain maintained
+
+---
+*Report generated by AEGIS Security Platform*
+"""
+        return content
+    
+    def _generate_summary_report(
+        self,
+        findings: Dict[str, Any],
+        include_recommendations: bool
+    ) -> str:
+        """Generate brief summary report"""
+        content = f"""# Security Assessment Summary
+
+**Date:** {datetime.utcnow().strftime('%Y-%m-%d')}
+
+## Quick Overview
+
+- Total Findings: {findings['total']}
+- Critical: {findings['critical']}
+- High: {findings['high']}
+- Medium: {findings['medium']}
+- Low: {findings['low']}
+
+## Status
+
+"""
+        
+        if findings['critical'] == 0 and findings['high'] == 0:
+            content += "✅ No critical or high-severity findings.\n\n"
+        else:
+            content += f"⚠️ {findings['critical'] + findings['high']} critical/high findings require attention.\n\n"
+        
+        if include_recommendations:
+            content += "## Quick Recommendations\n\n"
+            if findings['critical'] > 0:
+                content += "- Address critical vulnerabilities immediately\n"
+            if findings['high'] > 0:
+                content += "- Schedule high-severity fixes within 1 week\n"
+            content += "- Review full report for details\n\n"
+        
+        content += "---\n*Generated by AEGIS*\n"
+        return content
+    
+    async def _generate_pdf(self, report_id: str, content: str) -> Path:
+        """Generate PDF from markdown content"""
+        try:
+            from reportlab.lib.pagesizes import letter
+            from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+            from reportlab.lib.styles import getSampleStyleSheet
+            import markdown
+            
+            # Convert markdown to HTML then to PDF
+            html = markdown.markdown(content)
+            
+            pdf_path = REPORTS_DIR / f"report_{report_id}.pdf"
+            doc = SimpleDocTemplate(str(pdf_path), pagesize=letter)
+            styles = getSampleStyleSheet()
+            story = []
+            
+            # Simple PDF generation
+            for line in content.split("\n"):
+                if line.strip():
+                    if line.startswith("#"):
+                        story.append(Paragraph(line.replace("#", "").strip(), styles["Heading1"]))
+                    else:
+                        story.append(Paragraph(line, styles["Normal"]))
+                    story.append(Spacer(1, 12))
+            
+            doc.build(story)
+            return pdf_path
+        except Exception as e:
+            logger.error(f"PDF generation error: {e}")
+            raise
+    
+    async def get_report_file(self, report_id: str, format: str) -> Path:
+        """Get report file path"""
+        if format == "pdf":
+            path = REPORTS_DIR / f"report_{report_id}.pdf"
+        else:
+            path = REPORTS_DIR / f"report_{report_id}.md"
+        
+        if not path.exists():
+            raise FileNotFoundError(f"Report {report_id} not found")
+        
+        return path
+

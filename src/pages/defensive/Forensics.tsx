@@ -14,6 +14,7 @@ import { Search, Activity, Filter, Settings, Shield, Database, FileText } from "
 import { useSidebar } from "@/hooks/useSidebar";
 import { useTools } from "@/hooks/useTools";
 import { getToolDisplayName, getToolMapping, getToolIcon } from "@/lib/toolMappings";
+import { motion } from "framer-motion";
 
 const Forensics = () => {
   const { sidebarCollapsed, mobileMenuOpen, setMobileMenuOpen, handleMenuToggle } = useSidebar();

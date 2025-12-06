@@ -74,6 +74,38 @@ export const toolMappings: Record<string, ToolMapping> = {
     internalName: "Burp Suite",
     description: "Web application security testing platform with advanced scanning capabilities",
     category: "web"
+  },
+
+  // Forensics tools
+  "checkm8-aio": {
+    displayName: "Sigma Extractor",
+    internalName: "checkm8-aio",
+    description: "Low-level iOS device acquisition using checkm8-based workflows",
+    category: "forensics"
+  },
+  "pymobiledevice3": {
+    displayName: "Tau Inspector",
+    internalName: "pymobiledevice3",
+    description: "iOS device inspection and lockdown information collection",
+    category: "forensics"
+  },
+  "WhatsAppGDExtractor": {
+    displayName: "Upsilon Messenger Parser",
+    internalName: "WhatsAppGDExtractor",
+    description: "WhatsApp backup extraction and artifact parsing",
+    category: "forensics"
+  },
+  "chainbreaker": {
+    displayName: "Phi Keychain Analyzer",
+    internalName: "chainbreaker",
+    description: "macOS keychain analysis and credential extraction",
+    category: "forensics"
+  },
+  "macOSTimeline": {
+    displayName: "Chi Timeline Builder",
+    internalName: "macOSTimeline",
+    description: "macOS activity timeline reconstruction from KnowledgeC and related artifacts",
+    category: "forensics"
   }
 };
 

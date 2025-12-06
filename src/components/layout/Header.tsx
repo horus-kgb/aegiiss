@@ -32,6 +32,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { formatDistanceToNow } from "date-fns";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useRunnerHealth } from "@/hooks/useRunnerHealth";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 interface HeaderProps {
   onMenuToggle?: () => void;
@@ -87,9 +88,9 @@ export function Header({ onMenuToggle }: HeaderProps) {
   };
   const envLabel = import.meta.env.DEV ? 'Dev' : 'Prod';
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="w-full bg-muted/40 border-b border-border/50 text-xs text-muted-foreground">
-        <div className="container px-6 py-1 flex items-center gap-3">
+    <header className="sticky top-0 z-50 w-full border-b border-border/50 bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/60">
+      <div className="w-full bg-card/30 border-b border-border/30 text-xs text-muted-foreground">
+        <div className="container px-6 py-2 flex items-center gap-3">
           <Badge variant="outline" className="h-5 px-2">Env: {envLabel}</Badge>
           <Badge variant="outline" className="h-5 px-2 capitalize">Role: {profile?.role || 'viewer'}</Badge>
           <Badge 
@@ -171,6 +172,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
 
         {/* Right Section */}
         <div className="flex items-center gap-2">
+          {/* Theme Toggle */}
+          <ThemeToggle />
           
           {/* Notifications */}
           <DropdownMenu>
@@ -320,7 +323,13 @@ export function Header({ onMenuToggle }: HeaderProps) {
                 <span>Settings</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="text-destructive" onClick={handleSignOut}>
+              <DropdownMenuItem
+                className="text-destructive"
+                onSelect={(e) => {
+                  e.preventDefault();
+                  void handleSignOut();
+                }}
+              >
                 <LogOut className="mr-2 h-4 w-4" />
                 <span>Sign out</span>
               </DropdownMenuItem>

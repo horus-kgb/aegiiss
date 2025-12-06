@@ -72,8 +72,22 @@ export const useTools = () => {
           category = 'exploit';
         } else if (toolName.includes('amass') || toolName.includes('subfinder') || toolName.includes('shodan') || toolName.includes('theharvester') || toolName.includes('harvester')) {
           category = 'osint';
-        } else if (toolName.includes('suricata') || toolName.includes('zeek') || toolName.includes('osquery')) {
+        } else if (
+          toolName.includes('suricata') ||
+          toolName.includes('zeek') ||
+          toolName.includes('osquery')
+        ) {
           category = 'monitoring';
+        } else if (
+          toolName.includes('checkm8') ||
+          toolName.includes('pymobiledevice3') ||
+          toolName.includes('whatsappgdextractor') ||
+          toolName.includes('whatsapp') ||
+          toolName.includes('chainbreaker') ||
+          toolName.includes('macostimeline') ||
+          toolName.includes('forensic')
+        ) {
+          category = 'forensics';
         }
 
         return {

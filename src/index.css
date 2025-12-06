@@ -8,48 +8,50 @@
 
 @layer base {
   :root {
-    /* Brand: sleek, minimal, dark, futuristic */
-    /* Backgrounds align with #0B0B0C and #111113 */
-    --background: 240 6% 4%;        /* #0B0B0C */
-    --foreground: 0 0% 89%;         /* #E2E2E2 */
+    /* Cybersecurity Dark Theme - Updated Color Palette */
+    /* Background: #0A0F1F */
+    --background: 220 40% 7%;       /* #0A0F1F */
+    --foreground: 0 0% 95%;         /* Improved contrast */
 
-    --card: 240 4% 6%;              /* #111113 */
-    --card-foreground: 0 0% 89%;
+    /* Card background: rgba(255,255,255,0.03) */
+    --card: 220 30% 10%;            /* Dark with slight transparency effect */
+    --card-foreground: 0 0% 95%;
 
-    --popover: 240 4% 6%;
-    --popover-foreground: 0 0% 89%;
+    --popover: 220 30% 10%;
+    --popover-foreground: 0 0% 95%;
 
-    /* Accent: light silver/gray pulled from brand */
-    --primary: 0 0% 89%;            /* #E2E2E2 */
-    --primary-foreground: 240 6% 4%;
-    --primary-glow: 0 0% 98%;
+    /* Primary: #3B82F6 (Blue) */
+    --primary: 217 91% 60%;         /* #3B82F6 */
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 217 91% 70%;
 
-    --secondary: 240 4% 9%;
-    --secondary-foreground: 0 0% 85%;
+    --secondary: 220 20% 12%;
+    --secondary-foreground: 0 0% 90%;
 
-    --muted: 240 4% 10%;
-    --muted-foreground: 0 0% 64%;
+    --muted: 220 15% 12%;
+    --muted-foreground: 0 0% 65%;
 
-    --accent: 0 0% 89%;
-    --accent-foreground: 240 6% 4%;
+    /* Accent: #22D3EE (Cyan) */
+    --accent: 188 94% 53%;          /* #22D3EE */
+    --accent-foreground: 220 40% 7%;
 
-    /* Status colors */
-    --destructive: 0 84% 58%;
-    --destructive-foreground: 217 11% 95%;
+    /* Status colors - Enhanced for WCAG AA */
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
     
-    --success: 142 76% 48%;
-    --success-foreground: 217 11% 95%;
+    --success: 142 76% 50%;
+    --success-foreground: 0 0% 100%;
     
-    --warning: 38 92% 58%;
-    --warning-foreground: 217 19% 9%;
+    --warning: 38 92% 60%;
+    --warning-foreground: 220 40% 7%;
     
-    --info: 199 89% 58%;
-    --info-foreground: 217 11% 95%;
+    --info: 199 89% 60%;
+    --info-foreground: 0 0% 100%;
 
-    /* Borders and inputs */
-    --border: 0 0% 13%;              /* rgba(255,255,255,0.1) */
-    --input: 240 4% 9%;
-    --ring: 0 0% 89%;
+    /* Border color: rgba(255,255,255,0.08) */
+    --border: 0 0% 100%;             /* Will use opacity via border-border/8 */
+    --input: 220 20% 12%;
+    --ring: 217 91% 60%;
 
     --radius: 0.75rem;
 
@@ -58,14 +60,14 @@
     --font-scale: 1;
 
     /* Sidebar */
-    --sidebar-background: 240 6% 4%;
-    --sidebar-foreground: 0 0% 80%;
-    --sidebar-primary: 0 0% 89%;
-    --sidebar-primary-foreground: 240 6% 4%;
-    --sidebar-accent: 240 4% 8%;
-    --sidebar-accent-foreground: 0 0% 85%;
-    --sidebar-border: 0 0% 13%;
-    --sidebar-ring: 0 0% 89%;
+    --sidebar-background: 220 40% 7%;
+    --sidebar-foreground: 0 0% 85%;
+    --sidebar-primary: 217 91% 60%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 217 91% 60% / 0.1;  /* bg-primary/10 */
+    --sidebar-accent-foreground: 217 91% 60%;
+    --sidebar-border: 0 0% 100% / 0.08;
+    --sidebar-ring: 217 91% 60%;
 
     /* Gradients */
     --gradient-primary: linear-gradient(135deg, hsl(0 0% 89%), hsl(0 0% 98%));
@@ -94,12 +96,32 @@
   }
 
   body {
-    @apply bg-background text-foreground font-inter antialiased;
+    @apply bg-background text-foreground font-inter antialiased cyber-bg;
     font-feature-settings: "cv11", "ss01";
     font-variation-settings: "opsz" 32;
     font-size: calc(1rem * var(--font-scale));
     transform-origin: top left;
     transform: scale(var(--ui-scale));
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: 
+      radial-gradient(circle at 20% 50%, hsl(var(--primary) / 0.03) 0%, transparent 50%),
+      radial-gradient(circle at 80% 80%, hsl(var(--accent) / 0.03) 0%, transparent 50%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body > * {
+    position: relative;
+    z-index: 1;
   }
 
   /* Custom scrollbar */
@@ -205,5 +227,252 @@
   /* Better focus visible styles */
   .focus-ring {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  /* UNIQUE CYBERPUNK EFFECTS */
+  
+  /* Animated gradient background */
+  @keyframes gradient-shift {
+    0%, 100% {
+      background-position: 0% 50%;
+    }
+    50% {
+      background-position: 100% 50%;
+    }
+  }
+
+  .cyber-bg {
+    background: linear-gradient(
+      -45deg,
+      hsl(220 40% 7%),
+      hsl(217 40% 9%),
+      hsl(220 40% 7%),
+      hsl(215 40% 8%)
+    );
+    background-size: 400% 400%;
+    animation: gradient-shift 15s ease infinite;
+  }
+
+  /* Neon glow effects */
+  .neon-glow {
+    box-shadow: 
+      0 0 10px hsl(var(--primary) / 0.5),
+      0 0 20px hsl(var(--primary) / 0.3),
+      0 0 30px hsl(var(--primary) / 0.2),
+      inset 0 0 20px hsl(var(--primary) / 0.1);
+  }
+
+  .neon-glow-accent {
+    box-shadow: 
+      0 0 10px hsl(var(--accent) / 0.5),
+      0 0 20px hsl(var(--accent) / 0.3),
+      0 0 30px hsl(var(--accent) / 0.2);
+  }
+
+  /* Holographic card effect */
+  .holographic-card {
+    position: relative;
+    background: linear-gradient(
+      135deg,
+      hsl(var(--card) / 0.8),
+      hsl(var(--card) / 0.6)
+    );
+    backdrop-filter: blur(20px);
+    border: 1px solid hsl(var(--primary) / 0.2);
+    overflow: hidden;
+  }
+
+  .holographic-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--primary) / 0.1),
+      transparent
+    );
+    animation: scan 3s infinite;
+  }
+
+  @keyframes scan {
+    0% {
+      left: -100%;
+    }
+    100% {
+      left: 100%;
+    }
+  }
+
+  /* 3D card lift effect */
+  .card-3d {
+    transform-style: preserve-3d;
+    transition: transform 0.3s ease;
+  }
+
+  .card-3d:hover {
+    transform: translateY(-8px) rotateX(2deg);
+  }
+
+  /* Animated border */
+  .animated-border {
+    position: relative;
+    border: 1px solid transparent;
+    background: linear-gradient(hsl(var(--card)), hsl(var(--card))) padding-box,
+                linear-gradient(90deg, 
+                  hsl(var(--primary) / 0.5),
+                  hsl(var(--accent) / 0.5),
+                  hsl(var(--primary) / 0.5)
+                ) border-box;
+    background-size: 200% 100%;
+    animation: border-flow 3s linear infinite;
+  }
+
+  @keyframes border-flow {
+    0% {
+      background-position: 0% 0%;
+    }
+    100% {
+      background-position: 200% 0%;
+    }
+  }
+
+  /* Circuit board pattern */
+  .circuit-pattern {
+    background-image: 
+      linear-gradient(hsl(var(--primary) / 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(var(--primary) / 0.03) 1px, transparent 1px),
+      radial-gradient(circle at 1px 1px, hsl(var(--primary) / 0.15) 1px, transparent 0);
+    background-size: 50px 50px, 50px 50px, 50px 50px;
+    animation: circuit-move 20s linear infinite;
+  }
+
+  @keyframes circuit-move {
+    0% {
+      background-position: 0 0, 0 0, 0 0;
+    }
+    100% {
+      background-position: 50px 50px, -50px -50px, 25px 25px;
+    }
+  }
+
+  /* Terminal text effect */
+  .terminal-text {
+    font-family: 'JetBrains Mono', monospace;
+    color: hsl(var(--accent));
+    text-shadow: 
+      0 0 5px hsl(var(--accent) / 0.5),
+      0 0 10px hsl(var(--accent) / 0.3);
+  }
+
+  /* Hexagonal grid background */
+  .hex-grid {
+    background-image: 
+      repeating-linear-gradient(0deg, transparent, transparent 2px, hsl(var(--primary) / 0.03) 2px, hsl(var(--primary) / 0.03) 4px),
+      repeating-linear-gradient(60deg, transparent, transparent 2px, hsl(var(--primary) / 0.03) 2px, hsl(var(--primary) / 0.03) 4px),
+      repeating-linear-gradient(120deg, transparent, transparent 2px, hsl(var(--primary) / 0.03) 2px, hsl(var(--primary) / 0.03) 4px);
+  }
+
+  /* Pulsing glow */
+  @keyframes pulse-glow {
+    0%, 100% {
+      box-shadow: 
+        0 0 5px hsl(var(--primary) / 0.5),
+        0 0 10px hsl(var(--primary) / 0.3),
+        0 0 15px hsl(var(--primary) / 0.2);
+    }
+    50% {
+      box-shadow: 
+        0 0 10px hsl(var(--primary) / 0.7),
+        0 0 20px hsl(var(--primary) / 0.5),
+        0 0 30px hsl(var(--primary) / 0.3);
+    }
+  }
+
+  .pulse-glow {
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  /* Data stream effect */
+  .data-stream {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .data-stream::after {
+    content: '';
+    position: absolute;
+    top: -100%;
+    left: 0;
+    width: 2px;
+    height: 100%;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      hsl(var(--accent) / 0.8),
+      transparent
+    );
+    animation: stream 2s linear infinite;
+  }
+
+  @keyframes stream {
+    0% {
+      top: -100%;
+      opacity: 0;
+    }
+    50% {
+      opacity: 1;
+    }
+    100% {
+      top: 100%;
+      opacity: 0;
+    }
+  }
+
+  /* Glassmorphism enhanced */
+  .glass-enhanced {
+    background: linear-gradient(
+      135deg,
+      hsl(var(--card) / 0.4),
+      hsl(var(--card) / 0.2)
+    );
+    backdrop-filter: blur(30px) saturate(180%);
+    border: 1px solid hsl(var(--primary) / 0.2);
+    box-shadow: 
+      0 8px 32px 0 hsl(var(--primary) / 0.1),
+      inset 0 0 20px hsl(var(--primary) / 0.05);
+  }
+
+  /* Neon text */
+  .neon-text {
+    text-shadow: 
+      0 0 5px currentColor,
+      0 0 10px currentColor,
+      0 0 15px currentColor,
+      0 0 20px currentColor;
+  }
+
+  /* Holographic shimmer */
+  @keyframes holographic {
+    0% {
+      background-position: 0% 50%;
+    }
+    100% {
+      background-position: 200% 50%;
+    }
+  }
+
+  .holographic-shimmer {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(var(--accent) / 0.1),
+      transparent
+    );
+    background-size: 200% 100%;
+    animation: holographic 3s ease-in-out infinite;
   }
 }

@@ -43,7 +43,7 @@ const envSchema = z.object({
   // Runner configuration
   RUNNER_API_KEY: z.string().optional(),
   RUNNER_PORT: z.union([z.string().transform(Number), z.number()]).transform(Number).default(3001),
-  RUNNER_ALLOWED_ORIGINS: z.string().default('*'),
+  RUNNER_ALLOWED_ORIGINS: z.string().default('http://localhost:8080,http://localhost:4173,http://localhost:5173'),
   WORKER_CONCURRENCY: z.union([z.string().transform(Number), z.number()]).transform(Number).default(5),
   JOB_TIMEOUT_MS: z.union([z.string().transform(Number), z.number()]).transform(Number).default(900000), // 15 minutes default
   JOB_MAX_ATTEMPTS: z.union([z.string().transform(Number), z.number()]).transform(Number).default(3),

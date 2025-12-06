@@ -532,20 +532,3 @@ export function performComprehensiveSecurityCheck(
   // All checks passed
   return { allowed: true };
 }
-
-
-  return { allowed: true };
-}
-
-
-  return { allowed: true };
-}
-
-
-  return { allowed: true };
-}
-
-
-  return { allowed: true };
-}
-

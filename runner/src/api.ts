@@ -28,7 +28,23 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
-app.use(express.json());
+
+// Security headers middleware
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Only set HSTS in production with HTTPS
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Security: Limit request body size to prevent DoS
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Rate limiting middleware
 const apiLimiter = rateLimit({
@@ -185,6 +201,26 @@ async function sendHealthSnapshot(res: express.Response) {
 }
 
 /**
+ * Root endpoint - API information
+ */
+app.get('/', (_req, res) => {
+  res.json({
+    service: 'AEGIS Tool Runner',
+    version: '1.0.0',
+    status: 'running',
+    endpoints: {
+      health: '/health',
+      healthLive: '/health/live',
+      healthReady: '/health/ready',
+      jobs: '/api/jobs',
+      jobStream: '/api/jobs/:id/stream',
+      tools: '/api/tools/:tool',
+    },
+    documentation: 'See README.md for API documentation',
+  });
+});
+
+/**
  * Health check endpoints
  */
 app.get('/health/live', (_req, res) => {
@@ -206,20 +242,33 @@ app.get('/health', async (_req, res) => {
 /**
  * List recent jobs
  * GET /api/jobs
+ * 
+ * SECURITY: This endpoint should filter by user/engagement in production.
+ * Currently returns all jobs - this is a security vulnerability.
+ * TODO: Add authentication and filter by user_id or engagement membership
  */
-app.get('/api/jobs', async (_req, res) => {
+app.get('/api/jobs', async (req, res) => {
   try {
+    // TODO: Extract user ID from authentication token
+    // const userId = req.user?.id; // After implementing auth middleware
+    // const engagementIds = await getUserEngagements(userId);
+    
+    // SECURITY WARNING: Currently returns ALL jobs - should be filtered
     const { data, error } = await supabase
       .from('jobs')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(100);
+      // TODO: Add filter: .in('engagement_id', engagementIds)
+    
     if (error) {
-      return res.status(500).json({ error: 'Failed to list jobs', message: error.message });
+      logger.error(`Failed to list jobs: ${error.message}`);
+      return res.status(500).json({ error: 'Failed to list jobs' });
     }
     res.json(data || []);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to list jobs', message: error instanceof Error ? error.message : 'Unknown error' });
+    logger.error(`Failed to list jobs: ${error}`);
+    res.status(500).json({ error: 'Failed to list jobs' });
   }
 });
 
@@ -317,9 +366,11 @@ app.post('/api/jobs', jobCreationLimiter, async (req, res) => {
     });
   } catch (error) {
     logger.error(`Failed to queue job: ${error}`);
+    // Don't expose internal error details
+    const isProduction = process.env.NODE_ENV === 'production';
     res.status(500).json({
       error: 'Failed to queue job',
-      message: error instanceof Error ? error.message : 'Unknown error',
+      message: isProduction ? 'An error occurred. Please try again.' : (error instanceof Error ? error.message : 'Unknown error'),
     });
   }
 });
@@ -422,7 +473,11 @@ app.post('/api/tools/:tool', jobCreationLimiter, async (req, res) => {
     return res.json({ success: true, jobId: newJobId, status: 'queued' });
   } catch (error) {
     logger.error(`Failed to queue tool job: ${error}`);
-    return res.status(500).json({ error: 'Failed to create tool job', message: error instanceof Error ? error.message : 'Unknown error' });
+    const isProduction = process.env.NODE_ENV === 'production';
+    return res.status(500).json({ 
+      error: 'Failed to create tool job', 
+      message: isProduction ? 'An error occurred. Please try again.' : (error instanceof Error ? error.message : 'Unknown error')
+    });
   }
 });
 
@@ -570,11 +625,17 @@ app.get('/api/jobs/:id/stream', async (req, res) => {
 /**
  * Get job status
  * GET /api/jobs/:id
+ * 
+ * SECURITY: Should verify user has access to this job's engagement
+ * TODO: Add authorization check
  */
 app.get('/api/jobs/:id', async (req, res) => {
   try {
     const { id } = req.params;
 
+    // TODO: Extract user ID from authentication token
+    // const userId = req.user?.id;
+    
     // Get job from database
     const { data: job, error } = await supabase
       .from('jobs')
@@ -585,6 +646,12 @@ app.get('/api/jobs/:id', async (req, res) => {
     if (error || !job) {
       return res.status(404).json({ error: 'Job not found' });
     }
+    
+    // TODO: Verify user has access to this job's engagement
+    // const hasAccess = await verifyUserEngagementAccess(userId, job.engagement_id);
+    // if (!hasAccess) {
+    //   return res.status(403).json({ error: 'Access denied' });
+    // }
 
     // Get artifacts
     const { data: artifacts } = await supabase
@@ -729,10 +796,16 @@ app.get('/api/validation/runs/:id', async (req, res) => {
  * 
  * Forcibly stops the Docker container and marks job as cancelled.
  * Only the job creator or admin can kill a job.
+ * 
+ * SECURITY: Currently no authorization check - TODO: Add user verification
  */
 app.post('/api/jobs/:id/kill', async (req, res) => {
   try {
     const { id } = req.params;
+
+    // TODO: Extract user ID from authentication token
+    // const userId = req.user?.id;
+    // const userRole = req.user?.role;
 
     // Get job to verify it exists and is running
     const { data: job, error: jobError } = await supabase
@@ -751,6 +824,11 @@ app.post('/api/jobs/:id/kill', async (req, res) => {
         message: `Job is in "${job.status}" state and cannot be killed`,
       });
     }
+
+    // TODO: Verify authorization - only job creator or admin can kill
+    // if (job.created_by !== userId && userRole !== 'admin') {
+    //   return res.status(403).json({ error: 'Access denied. Only job creator or admin can kill jobs.' });
+    // }
 
     // Kill the job
     await killJob(id);
